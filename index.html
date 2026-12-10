@@ -41,6 +41,7 @@
   <nav class="tabs" role="tablist" aria-label="الصفحات">
     <button class="tab on" role="tab" data-tab="main" aria-selected="true">المسبحة</button>
     <button class="tab" role="tab" data-tab="zahra" aria-selected="false">تسبيح الزهراء</button>
+    <button class="tab" role="tab" data-tab="rakat" aria-selected="false">الركعات</button>
   </nav>
 
   <main class="content" id="viewMain">
@@ -122,6 +123,74 @@
       <span>تقبّل الله منك</span>
     </div>
   </main>
+
+  <!-- عدّاد الركعات بالكاميرا -->
+  <main class="content" id="viewRakat" hidden>
+    <section class="card r-card">
+      <div class="r-title">اختر الصلاة</div>
+      <div class="r-prayers" id="rPrayers">
+        <button class="pill" data-n="2"><b>الصبح</b><small>ركعتان</small></button>
+        <button class="pill" data-n="3"><b>المغرب</b><small>٣ ركعات</small></button>
+        <button class="pill" data-n="4"><b>رباعية</b><small>الظهر · العصر · العشاء</small></button>
+      </div>
+    </section>
+
+    <section class="card r-how">
+      <div class="r-step"><span>١</span>ضع الهاتف على السجادة في موضع سجودك، والشاشة إلى الأعلى</div>
+      <div class="r-step"><span>٢</span>عند كل سجدة تُظلم الكاميرا الأمامية فتُحسب، وكل سجدتين ركعة</div>
+      <div class="r-step"><span>٣</span>لا صوت ولا اهتزاز أثناء الصلاة — انظر إلى الرقم فقط</div>
+      <p class="r-privacy">لا تُسجَّل أي صورة ولا تُحفظ؛ يُقاس مستوى الإضاءة فقط داخل هاتفك</p>
+    </section>
+
+    <section class="card r-sens">
+      <div class="r-title">الحساسية</div>
+      <div class="seg3" id="rSens">
+        <button data-s="low">منخفضة</button>
+        <button data-s="mid">متوسطة</button>
+        <button data-s="high">عالية</button>
+      </div>
+      <p class="r-note">ارفعها إن لم تُحسب السجدات، واخفضها إن حُسبت سجدات زائدة</p>
+    </section>
+
+    <button class="pill primary wide r-start" id="rStart">
+      <svg viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      ابدأ الصلاة
+    </button>
+    <p class="err" id="rErr" hidden></p>
+  </main>
+</div>
+
+<!-- وضع الصلاة -->
+<div class="prayer" id="prayer" hidden>
+  <div class="p-top">
+    <span class="p-name" id="pName"></span>
+    <span class="p-cam" id="pCam"><i></i><em id="pCamTxt">جارٍ تشغيل الكاميرا…</em></span>
+  </div>
+  <div class="p-center">
+    <div class="p-label" id="pLabel">الركعة</div>
+    <div class="p-num" id="pNum">١</div>
+    <div class="p-of" id="pOf"></div>
+    <div class="p-sujood" id="pSujood">
+      <span class="sj" id="sj1">السجدة الأولى</span>
+      <span class="sj" id="sj2">السجدة الثانية</span>
+    </div>
+    <div class="p-tash" id="pTash" hidden></div>
+  </div>
+  <div class="p-done" id="pDone" hidden>
+    <div class="p-done-t">تمّت الصلاة</div>
+    <div class="p-done-s">تقبّل الله</div>
+    <div class="p-done-btns">
+      <button class="pill primary" id="pToZahra">تسبيح الزهراء</button>
+      <button class="pill" id="pClose">إغلاق</button>
+    </div>
+  </div>
+  <div class="p-bottom" id="pBottom">
+    <button class="p-fix" id="pMinus" aria-label="إنقاص سجدة">−</button>
+    <button class="p-end" id="pEnd">إنهاء</button>
+    <button class="p-fix" id="pPlus" aria-label="إضافة سجدة">+</button>
+  </div>
+  <video id="pVideo" playsinline muted hidden></video>
+  <canvas id="pCanvas" width="32" height="24" hidden></canvas>
 </div>
 
 <!-- ملء الشاشة -->

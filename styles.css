@@ -42,8 +42,8 @@ svg{display:block}
 .content{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0}
 
 /* التبويب */
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:2px 0 12px;border-radius:16px;background:var(--acc2)}
-.tab{height:40px;border-radius:12px;font-size:15px;font-weight:700;color:var(--mut);transition:background .2s,color .2s}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:2px 0 12px;border-radius:16px;background:var(--acc2)}
+.tab{height:40px;border-radius:12px;font-size:14.5px;white-space:nowrap;font-weight:700;color:var(--mut);transition:background .2s,color .2s}
 .tab.on{background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(20,50,52,.2)}
 
 /* تسبيح الزهراء */
@@ -68,6 +68,51 @@ svg{display:block}
   padding:12px 22px;border-radius:16px;background:var(--acc);color:var(--acc-ink);animation:pop .3s cubic-bezier(.2,.8,.3,1.3);pointer-events:none}
 .z-done b{font-size:17px;font-weight:800}
 .z-done span{font-size:14px}
+
+/* عدّاد الركعات */
+#viewRakat{gap:10px}
+.r-title{font-size:15px;font-weight:700;margin-bottom:10px}
+.r-prayers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.r-prayers .pill{height:auto;min-height:66px;flex-direction:column;gap:2px;padding:8px 4px}
+.r-prayers .pill b{font-size:17px;font-weight:800}
+.r-prayers .pill small{font-size:11.5px;font-weight:500;opacity:.85;line-height:1.3}
+.r-how{display:flex;flex-direction:column;gap:9px}
+.r-step{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.6}
+.r-step span{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--acc-ink);font-weight:800;font-size:13px;margin-top:1px}
+.r-privacy{margin:2px 0 0;font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.seg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--acc2)}
+.seg3 button{height:38px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mut)}
+.seg3 button.on{background:var(--acc);color:var(--acc-ink)}
+.r-note{margin:8px 2px 0;font-size:12.5px;color:var(--mut);line-height:1.6}
+.r-start{height:56px;font-size:18px;margin-top:auto}
+
+/* وضع الصلاة: داكن وهادئ حتى لا تُضيء الشاشة الوجه */
+.prayer{position:fixed;inset:0;z-index:45;background:#081214;color:#9fb9b5;display:flex;flex-direction:column;
+  padding:calc(var(--safe-t) + 14px) 18px calc(var(--safe-b) + 18px);touch-action:manipulation}
+.p-top{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.p-name{font-weight:700;color:#b9cfcb}
+.p-cam{display:flex;align-items:center;gap:7px;color:#6f8a86}
+.p-cam i{width:10px;height:10px;border-radius:50%;background:#3b5552;transition:background .15s}
+.p-cam.ok i{background:#5fa58f}
+.p-cam.dark i{background:#e9d6a8;box-shadow:0 0 10px #e9d6a8}
+.p-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.p-label{font-size:20px;color:#7f9995}
+.p-num{font-size:min(46vw,34dvh);font-weight:800;line-height:1.05;color:#d9c79c;font-variant-numeric:tabular-nums}
+.p-of{font-size:17px;color:#6f8a86;margin-top:-4px}
+.p-sujood{display:flex;gap:10px;margin-top:22px}
+.sj{padding:8px 14px;border-radius:99px;border:1px solid #233a39;font-size:15px;color:#5f7a76;transition:all .2s}
+.sj.on{border-color:#d9c79c;color:#081214;background:#d9c79c;font-weight:700}
+.p-tash{margin-top:18px;padding:10px 18px;border-radius:14px;background:#12302c;color:#d9c79c;font-size:18px;font-weight:800}
+.p-bottom{display:grid;grid-template-columns:56px 1fr 56px;gap:10px;align-items:center}
+.p-fix{height:52px;border-radius:14px;border:1px solid #1f3533;color:#7f9995;font-size:26px;font-weight:500}
+.p-end{height:52px;border-radius:14px;border:1px solid #1f3533;color:#9fb9b5;font-size:17px;font-weight:700}
+.p-fix:active,.p-end:active{background:#10211f}
+.p-done{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#081214;animation:fade .3s}
+.p-done-t{font-size:34px;font-weight:800;color:#d9c79c}
+.p-done-s{font-size:17px;color:#7f9995;margin-bottom:22px}
+.p-done-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(86vw,360px)}
+.p-done .pill{background:#12302c;border-color:#1f3533;color:#cfe0dc}
+.p-done .pill.primary{background:#d9c79c;border-color:#d9c79c;color:#081214}
 
 /* بطاقة المليون */
 .card{background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:14px 16px 12px;
@@ -247,6 +292,14 @@ svg{display:block}
   .tabs{margin-bottom:8px}
   .tab{height:36px}
   .z-phrase{font-size:36px;line-height:1.5}
+  .r-how{gap:4px}
+  .r-step{font-size:13px;line-height:1.5}
+  .r-prayers .pill{min-height:52px;padding:6px 4px}
+  .r-prayers .pill b{font-size:15px}
+  .r-start{height:48px}
+  .r-title{margin-bottom:6px}
+  .r-note{display:none}
+  #viewRakat{gap:8px}
   #zTasbih{width:min(64vw,250px,36dvh)}
   .tasbih{width:min(54vw,200px,27dvh)}
   .m-num{font-size:34px;margin:0 0 6px}

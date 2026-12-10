@@ -493,15 +493,160 @@ function renderZ(swapped) {
   if (swapped) { const n = $('#zNum'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
 }
 
+/* ---------- عدّاد الركعات بالكاميرا ---------- */
+// الفكرة: الهاتف في موضع السجود والشاشة للأعلى؛ عند السجود يقترب الوجه فتُظلم الكاميرا الأمامية.
+// لا تُحفظ أي صورة: نقيس متوسط الإضاءة في إطار صغير ٣٢×٢٤ فقط.
+const SENS = { low: 0.42, mid: 0.56, high: 0.68 }; // نسبة الإظلام المطلوبة من الإضاءة المرجعية
+const PRAYER_NAME = { 2: 'صلاة الصبح', 3: 'صلاة المغرب', 4: 'صلاة رباعية' };
+const RK = () => { if (!S.rakat) S.rakat = { n: 4, sens: 'mid' }; return S.rakat; };
+let P = null; // حالة الصلاة الجارية
+
+function renderRakatPage() {
+  const r = RK();
+  $$('#rPrayers .pill').forEach((b) => b.classList.toggle('sel', +b.dataset.n === r.n));
+  $$('#rSens button').forEach((b) => b.classList.toggle('on', b.dataset.s === r.sens));
+}
+function bindRakat() {
+  $$('#rPrayers .pill').forEach((b) => b.addEventListener('click', () => { RK().n = +b.dataset.n; vib(8); save(); renderRakatPage(); }));
+  $$('#rSens button').forEach((b) => b.addEventListener('click', () => { RK().sens = b.dataset.s; vib(8); save(); renderRakatPage(); }));
+  $('#rStart').addEventListener('click', startPrayer);
+  $('#pEnd').addEventListener('click', () => popLayer('prayer'));
+  $('#pClose').addEventListener('click', () => popLayer('prayer'));
+  $('#pToZahra').addEventListener('click', () => { popLayer('prayer'); setTimeout(() => setTab('zahra'), 60); });
+  $('#pPlus').addEventListener('click', () => { if (!P) return; P.s = Math.min(P.n * 2, P.s + 1); P.inSujood = false; renderPrayer(); });
+  $('#pMinus').addEventListener('click', () => { if (!P) return; P.s = Math.max(0, P.s - 1); P.inSujood = false; P.done = false; renderPrayer(); });
+}
+
+async function startPrayer() {
+  const err = $('#rErr'); err.hidden = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    err.textContent = 'هذا المتصفح لا يسمح باستخدام الكاميرا'; err.hidden = false; return;
+  }
+  const r = RK();
+  P = { n: r.n, ratio: SENS[r.sens] || SENS.mid, s: 0, inSujood: false, done: false,
+        base: null, calib: [], t0: performance.now(), darkSince: 0, lightSince: 0, lastStart: 0, stream: null, timer: 0, y: 0 };
+  $('#pName').textContent = PRAYER_NAME[P.n];
+  $('#pDone').hidden = true; $('#pBottom').hidden = false;
+  $('#prayer').hidden = false;
+  pushLayer('prayer', stopPrayer);
+  renderPrayer();
+  lockWake();
+  try {
+    P.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 15 } }, audio: false });
+    const v = $('#pVideo'); v.srcObject = P.stream; await v.play();
+    camStatus('ok', 'المعايرة… ابقَ واقفاً');
+    P.timer = setInterval(sample, 120);
+  } catch (e) {
+    const msg = e && e.name === 'NotAllowedError' ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات المتصفح ثم حاول مجدداً'
+      : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'لم يُعثر على كاميرا أمامية'
+      : 'تعذّر تشغيل الكاميرا';
+    popLayer('prayer');
+    err.textContent = msg; err.hidden = false;
+  }
+}
+function stopPrayer() {
+  if (P) {
+    clearInterval(P.timer);
+    if (P.stream) P.stream.getTracks().forEach((t) => t.stop());
+    P = null;
+  }
+  const v = $('#pVideo'); v.srcObject = null;
+  $('#prayer').hidden = true;
+  if (wakeLock && $('#focus').hidden) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+function camStatus(cls, txt) {
+  const c = $('#pCam'); c.className = 'p-cam ' + cls; $('#pCamTxt').textContent = txt;
+}
+
+let pctx = null;
+function sample() {
+  if (!P || P.done) return;
+  const v = $('#pVideo');
+  if (v.readyState < 2) return;
+  if (!pctx) pctx = $('#pCanvas').getContext('2d', { willReadFrequently: true });
+  pctx.drawImage(v, 0, 0, 32, 24);
+  const d = pctx.getImageData(0, 0, 32, 24).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  const y = sum / (d.length / 4);
+  P.y = y;
+  const now = performance.now();
+
+  // معايرة أول ١٫٥ ثانية: الإضاءة المرجعية وأنت واقف
+  if (P.base === null) {
+    P.calib.push(y);
+    if (now - P.t0 > 1500) {
+      const arr = P.calib.slice().sort((a, b) => a - b);
+      P.base = Math.max(arr[Math.floor(arr.length / 2)], 4);
+      camStatus('ok', P.base < 18 ? 'الإضاءة ضعيفة — قد تقلّ الدقة' : 'جاهز');
+    }
+    return;
+  }
+  const darkT = P.base * P.ratio;
+  const lightT = P.base * Math.min(0.92, P.ratio + 0.18);
+
+  if (!P.inSujood) {
+    // تحديث بطيء للإضاءة المرجعية (تتغير الإضاءة في الغرفة)
+    if (y > lightT) P.base = P.base * 0.97 + y * 0.03;
+    if (y < darkT) {
+      if (!P.darkSince) P.darkSince = now;
+      if (now - P.darkSince > 600 && now - P.lastStart > 1200) {
+        P.inSujood = true; P.lastStart = now; P.lightSince = 0;
+        P.s = Math.min(P.n * 2, P.s + 1);
+        renderPrayer();
+      }
+    } else P.darkSince = 0;
+  } else {
+    if (y > lightT) {
+      if (!P.lightSince) P.lightSince = now;
+      if (now - P.lightSince > 450) {
+        P.inSujood = false; P.darkSince = 0;
+        renderPrayer();
+      }
+    } else P.lightSince = 0;
+  }
+  const dark = P.inSujood || y < darkT;
+  if (P.base !== null) camStatus(dark ? 'dark' : 'ok', dark ? 'سجود' : (P.base < 18 ? 'الإضاءة ضعيفة' : 'جاهز'));
+}
+
+function renderPrayer() {
+  if (!P) return;
+  const { n, s, inSujood } = P;
+  const full = Math.floor(s / 2);             // ركعات اكتملت سجدتاها
+  let rak, sj = 0, tash = '';
+  if (s % 2 === 1) { rak = full + 1; sj = 1; }                 // بين السجدتين
+  else if (s > 0 && inSujood) { rak = full; sj = 2; }          // في السجدة الثانية
+  else { rak = Math.min(n, full + 1); sj = 0; }                // قيام الركعة التالية
+  if (!inSujood && s > 0 && s % 2 === 0) {
+    if (full === n) {
+      P.done = true;
+    } else if (full === 2 && n > 2) {
+      tash = 'التشهد أولاً ثم القيام';
+    }
+  }
+  if (P.done && s < n * 2) P.done = false;
+  $('#pNum').textContent = fmt(rak);
+  $('#pOf').textContent = `من ${fmt(n)}`;
+  $('#sj1').classList.toggle('on', sj >= 1);
+  $('#sj2').classList.toggle('on', sj >= 2);
+  $('#pTash').hidden = !tash; $('#pTash').textContent = tash;
+  $('#pDone').hidden = !P.done; $('#pBottom').hidden = P.done;
+  if (P.done) {
+    $('.p-done-t').textContent = 'تمّت الركعات';
+    $('.p-done-s').textContent = 'التشهد والتسليم — تقبّل الله';
+  }
+}
+
 /* ---------- التبويب ---------- */
-const curTab = () => (S.tab === 'zahra' ? 'zahra' : 'main');
+const curTab = () => (['zahra', 'rakat'].includes(S.tab) ? S.tab : 'main');
 function setTab(t, silent) {
   S.tab = t;
   $$('.tab').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   $('#viewMain').hidden = t !== 'main';
   $('#viewZahra').hidden = t !== 'zahra';
+  $('#viewRakat').hidden = t !== 'rakat';
   $('#btnFocus').hidden = t !== 'main';
-  if (t === 'zahra') renderZ(); else render();
+  if (t === 'zahra') renderZ(); else if (t === 'rakat') renderRakatPage(); else render();
   if (!silent) { vib(8); save(); }
 }
 
@@ -596,7 +741,7 @@ function bindTasbih() {
   btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); count(); } });
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input,textarea') || e.repeat || openPanel.cur) return;
-    if (e.code === 'Space' && document.activeElement !== btn && document.activeElement !== $('#zTasbih')) { e.preventDefault(); curTab() === 'zahra' ? zCount() : count(); }
+    if (e.code === 'Space' && document.activeElement !== btn && document.activeElement !== $('#zTasbih')) { e.preventDefault(); if (curTab() === 'zahra') zCount(); else if (curTab() === 'main') count(); }
   });
 }
 
@@ -647,7 +792,7 @@ function bindFocus() {
   $('#focusExit').addEventListener('click', () => popLayer('focus'));
   $('#btnFocus').addEventListener('click', openFocus);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { rollover(); if (curTab() === 'zahra') renderZ(); if (!f.hidden) lockWake(); } else save(true);
+    if (document.visibilityState === 'visible') { rollover(); if (curTab() === 'zahra') renderZ(); if (!f.hidden || P) lockWake(); } else save(true);
   });
 }
 
@@ -904,7 +1049,7 @@ function registerSW() {
   setupRing();
   await load();
   render();
-  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra();
+  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra(); bindRakat();
   setTab(curTab(), true);
   $('#btnInstall').addEventListener('click', doInstall);
   $('#celOk').addEventListener('click', () => popLayer('cel'));
