@@ -435,7 +435,8 @@ function render(bump) {
 
   const dt = $('#dhikrText');
   dt.textContent = d.text;
-  dt.className = 'dhikr-text' + (d.text.length > 34 ? ' xlong' : d.text.length > 18 ? ' long' : '');
+  const plain = d.text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').length; // الطول دون التشكيل
+  dt.className = 'dhikr-text' + (plain > 32 ? ' xlong' : plain > 16 ? ' long' : '');
   $('#tasbih').setAttribute('aria-label', `سبّح: ${d.text}`);
 
   const c = d.today.count, done = c >= d.daily;
