@@ -38,7 +38,12 @@
     </div>
   </header>
 
-  <main class="content">
+  <nav class="tabs" role="tablist" aria-label="الصفحات">
+    <button class="tab on" role="tab" data-tab="main" aria-selected="true">المسبحة</button>
+    <button class="tab" role="tab" data-tab="zahra" aria-selected="false">تسبيح الزهراء</button>
+  </nav>
+
+  <main class="content" id="viewMain">
     <section class="card million" aria-label="المتبقي حتى المليون">
       <div class="m-cap" id="leftCap">المتبقي حتى المليون</div>
       <div class="m-num" id="leftNum">١٬٠٠٠٬٠٠٠</div>
@@ -80,6 +85,42 @@
         إضافة عدد
       </button>
     </section>
+  </main>
+
+  <!-- تسبيح الزهراء عليها السلام — مستقل تماماً عن عدّاد المليون -->
+  <main class="content" id="viewZahra" hidden>
+    <section class="card z-card" aria-label="مراحل تسبيح الزهراء">
+      <div class="z-stages" id="zStages">
+        <div class="z-stage"><span class="z-name">الله أكبر</span><span class="z-bar"><i></i></span><span class="z-n">٣٤</span></div>
+        <div class="z-stage"><span class="z-name">الحمد لله</span><span class="z-bar"><i></i></span><span class="z-n">٣٣</span></div>
+        <div class="z-stage"><span class="z-name">سبحان الله</span><span class="z-bar"><i></i></span><span class="z-n">٣٣</span></div>
+      </div>
+      <div class="z-total" id="zTotal">٠ من ١٠٠</div>
+    </section>
+
+    <div class="z-phrase-wrap">
+      <div class="z-phrase" id="zPhrase">اللّٰهُ أَكْبَرُ</div>
+      <div class="z-cap">تسبيح السيدة فاطمة الزهراء عليها السلام</div>
+    </div>
+
+    <section class="tasbih-wrap">
+      <button class="tasbih" id="zTasbih" aria-label="سبّح">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-track" cx="100" cy="100" r="88"/>
+          <circle class="ring-prog" id="zRing" cx="100" cy="100" r="88"/>
+        </svg>
+        <span class="core">
+          <span class="today-num" id="zNum">٠</span>
+          <span class="today-of" id="zOf">من ٣٤</span>
+        </span>
+      </button>
+      <div class="remain" id="zHint">يبدأ من جديد تلقائياً بعد المئة</div>
+    </section>
+
+    <div class="z-done" id="zDone" hidden>
+      <b>تمّ تسبيح الزهراء</b>
+      <span>تقبّل الله منك</span>
+    </div>
   </main>
 </div>
 

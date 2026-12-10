@@ -417,6 +417,94 @@ function bindDhikrs() {
   });
 }
 
+/* ---------- تسبيح الزهراء عليها السلام (مستقل عن عدّاد المليون) ---------- */
+const ZAHRA = [
+  { t: 'اللّٰهُ أَكْبَرُ', n: 34 },
+  { t: 'الْحَمْدُ لِلّٰهِ', n: 33 },
+  { t: 'سُبْحَانَ اللّٰهِ', n: 33 },
+];
+const Z_IDLE = 20 * 60 * 1000; // بعد ٢٠ دقيقة دون تسبيح تبدأ جولة جديدة
+function Z() {
+  if (!S.zahra || typeof S.zahra !== 'object') S.zahra = { stage: 0, count: 0, at: 0, rounds: {} };
+  if (!S.zahra.rounds) S.zahra.rounds = {};
+  return S.zahra;
+}
+function zIdleReset() {
+  const z = Z();
+  if ((z.stage || z.count) && z.at && Date.now() - z.at > Z_IDLE) { z.stage = 0; z.count = 0; return true; }
+  return false;
+}
+let zDoneT = 0;
+function zCount() {
+  const z = Z();
+  zIdleReset();
+  z.count++; z.at = Date.now();
+  const st = ZAHRA[z.stage];
+  let swapped = false;
+  if (z.count >= st.n) {
+    if (z.stage < ZAHRA.length - 1) {
+      // انتقال إلى الذكر التالي: نبضتان مميزتان + جرس
+      z.stage++; z.count = 0; swapped = true;
+      if (S.settings.sound) bell(false);
+      vib([40, 70, 40]);
+    } else {
+      // اكتملت المئة: جولة جديدة تلقائياً
+      const k = dayKey();
+      z.rounds[k] = (z.rounds[k] || 0) + 1;
+      z.stage = 0; z.count = 0; swapped = true;
+      if (S.settings.sound) bell(true);
+      vib([80, 60, 80, 60, 160]);
+      const d = $('#zDone'); d.hidden = false;
+      clearTimeout(zDoneT); zDoneT = setTimeout(() => (d.hidden = true), 2600);
+    }
+  } else {
+    if (S.settings.sound) clack();
+    vib(12);
+  }
+  save();
+  renderZ(swapped);
+}
+function renderZ(swapped) {
+  const z = Z();
+  zIdleReset();
+  const st = ZAHRA[z.stage];
+  const ph = $('#zPhrase');
+  ph.textContent = st.t;
+  if (swapped) { ph.classList.remove('swap'); void ph.offsetWidth; ph.classList.add('swap'); }
+  $('#zNum').textContent = fmt(z.count);
+  $('#zOf').textContent = `من ${fmt(st.n)}`;
+  $('#zTasbih').setAttribute('aria-label', `سبّح: ${st.t}`);
+  $('#zRing').style.strokeDashoffset = CIRC * (1 - z.count / st.n);
+  const stages = $('#zStages').children;
+  let done = 0;
+  ZAHRA.forEach((x, i) => {
+    const el = stages[i];
+    const v = i < z.stage ? x.n : i === z.stage ? z.count : 0;
+    done += v;
+    el.classList.toggle('on', i === z.stage);
+    el.classList.toggle('done', i < z.stage);
+    el.querySelector('i').style.width = (v / x.n) * 100 + '%';
+    el.querySelector('.z-n').textContent = i === z.stage ? `${fmt(z.count)} / ${fmt(x.n)}` : fmt(x.n);
+  });
+  $('#zTotal').textContent = `${fmt(done)} من ${fmt(100)}`;
+  const r = z.rounds[dayKey()] || 0;
+  const times = r === 1 ? 'مرة واحدة' : r === 2 ? 'مرتين' : r <= 10 ? `${fmt(r)} مرات` : `${fmt(r)} مرة`;
+  $('#zHint').textContent = r ? `أتممته اليوم ${times} — يبدأ من جديد تلقائياً` : 'يبدأ من جديد تلقائياً بعد المئة';
+  if (swapped) { const n = $('#zNum'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
+}
+
+/* ---------- التبويب ---------- */
+const curTab = () => (S.tab === 'zahra' ? 'zahra' : 'main');
+function setTab(t, silent) {
+  S.tab = t;
+  $$('.tab').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('#viewMain').hidden = t !== 'main';
+  $('#viewZahra').hidden = t !== 'zahra';
+  $('#btnFocus').hidden = t !== 'main';
+  if (t === 'zahra') renderZ(); else render();
+  if (!silent) { vib(8); save(); }
+}
+
 /* ---------- العرض ---------- */
 const R = 88, CIRC = 2 * Math.PI * R;
 function setupRing() { const p = $('#ringProg'); p.style.strokeDasharray = CIRC; p.style.strokeDashoffset = CIRC; }
@@ -476,6 +564,23 @@ function ripple(host, x, y, fixed) {
   setTimeout(() => r.remove(), 600);
 }
 
+function bindZahra() {
+  const btn = $('#zTasbih');
+  const p = $('#zRing'); p.style.strokeDasharray = CIRC; p.style.strokeDashoffset = CIRC;
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    btn.classList.add('press');
+    ripple(btn, e.clientX, e.clientY);
+    zCount();
+  });
+  const up = () => btn.classList.remove('press');
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, up));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); zCount(); } });
+  $$('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab !== curTab()) setTab(b.dataset.tab); }));
+}
+
 function bindTasbih() {
   const btn = $('#tasbih');
   btn.addEventListener('pointerdown', (e) => {
@@ -491,7 +596,7 @@ function bindTasbih() {
   btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); count(); } });
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input,textarea') || e.repeat || openPanel.cur) return;
-    if (e.code === 'Space' && document.activeElement !== btn) { e.preventDefault(); count(); }
+    if (e.code === 'Space' && document.activeElement !== btn && document.activeElement !== $('#zTasbih')) { e.preventDefault(); curTab() === 'zahra' ? zCount() : count(); }
   });
 }
 
@@ -542,7 +647,7 @@ function bindFocus() {
   $('#focusExit').addEventListener('click', () => popLayer('focus'));
   $('#btnFocus').addEventListener('click', openFocus);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { rollover(); if (!f.hidden) lockWake(); } else save(true);
+    if (document.visibilityState === 'visible') { rollover(); if (curTab() === 'zahra') renderZ(); if (!f.hidden) lockWake(); } else save(true);
   });
 }
 
@@ -799,7 +904,8 @@ function registerSW() {
   setupRing();
   await load();
   render();
-  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs();
+  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra();
+  setTab(curTab(), true);
   $('#btnInstall').addEventListener('click', doInstall);
   $('#celOk').addEventListener('click', () => popLayer('cel'));
   registerSW();
@@ -808,7 +914,7 @@ function registerSW() {
   window.addEventListener('pagehide', () => save(true));
   setInterval(() => rollover(), 30000);
   const q = new URLSearchParams(location.search);
-  if (q.get('focus') === '1') openFocus();
+  if (q.get('focus') === '1') { setTab('main', true); openFocus(); }
   const anyTotal = S.dhikrs.some((x) => x.total > 0);
   if (anyTotal && Date.now() - Math.max(S.lastBackup || 0, S.createdAt || 0) > 14 * 864e5 && !q.get('focus')) {
     setTimeout(() => toast('لم تحفظ نسخة احتياطية منذ مدة', 'احفظ الآن', shareBackup), 1800);
