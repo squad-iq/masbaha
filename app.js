@@ -1,0 +1,815 @@
+/* مسبحة المليون — منطق التطبيق (أذكار متعددة، لكل ذكر عدّاد مستقل) */
+'use strict';
+
+const BASE = { id: 'istighfar', text: 'أَسْتَغْفِرُ اللّٰهَ', goal: 1000000, daily: 2740 };
+const KEY = 'msbaha.state.v1';
+const APP_ID = 'masbaha-million';
+const SUGGEST = [
+  'سُبْحَانَ اللّٰهِ', 'الْحَمْدُ لِلّٰهِ', 'اللّٰهُ أَكْبَرُ', 'لَا إِلٰهَ إِلَّا اللّٰهُ',
+  'سُبْحَانَ اللّٰهِ وَبِحَمْدِهِ', 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللّٰهِ',
+  'اللّٰهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَآلِ مُحَمَّدٍ', 'أَسْتَغْفِرُ اللّٰهَ وَأَتُوبُ إِلَيْهِ',
+];
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+/* ---------- التاريخ والأرقام ---------- */
+const dayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const NF = { ar: new Intl.NumberFormat('ar-EG'), en: new Intl.NumberFormat('en-US') };
+function fmt(n, opts) {
+  const k = S.settings.arDigits ? 'ar' : 'en';
+  if (!opts) return NF[k].format(n);
+  return new Intl.NumberFormat(k === 'ar' ? 'ar-EG' : 'en-US', opts).format(n);
+}
+const toLatin = (t) => String(t)
+  .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+  .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+  .replace(/[^0-9]/g, '');
+const goalName = (d) => (d.goal === 1000000 ? 'المليون' : 'الهدف');
+const uid = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ---------- الحالة ---------- */
+const newDhikr = (o) => ({
+  id: o.id || uid(), text: o.text, goal: o.goal, daily: o.daily,
+  total: 0, added: 0, adds: [], today: { date: dayKey(), count: 0 }, history: {},
+  celebrated: '', goalDone: false, createdAt: Date.now(),
+});
+const defaults = () => ({
+  v: 2,
+  active: BASE.id,
+  dhikrs: [newDhikr(BASE)],
+  settings: { sound: true, haptic: true, arDigits: true, reminder: { on: false, time: '20:00' } },
+  lastBackup: 0, createdAt: Date.now(), updatedAt: 0,
+});
+
+/* ترحيل بيانات الإصدار الأول (ذكر واحد) */
+function migrate(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (s.v === 2 && Array.isArray(s.dhikrs) && s.dhikrs.length) return s;
+  if (Number.isFinite(s.total) && s.today) {
+    const d = newDhikr(BASE);
+    Object.assign(d, {
+      total: s.total, added: s.added || 0, adds: s.adds || [], today: s.today,
+      history: s.history || {}, celebrated: s.celebrated || '', goalDone: !!s.millionDone,
+    });
+    const st = defaults();
+    st.dhikrs = [d];
+    st.settings = Object.assign(st.settings, s.settings || {});
+    delete st.settings.mode;
+    st.lastBackup = s.lastBackup || 0; st.createdAt = s.createdAt || Date.now(); st.updatedAt = s.updatedAt || 0;
+    return st;
+  }
+  return null;
+}
+const validD = (d) => d && typeof d.text === 'string' && Number.isFinite(d.total) && d.goal > 0 && d.daily > 0 && d.today && Number.isFinite(d.today.count);
+const valid = (s) => s && Array.isArray(s.dhikrs) && s.dhikrs.length > 0 && s.dhikrs.every(validD);
+
+function normalize(s) {
+  const base = defaults();
+  s.settings = Object.assign(base.settings, s.settings || {});
+  s.settings.reminder = Object.assign({ on: false, time: '20:00' }, s.settings.reminder || {});
+  if (!s.dhikrs.some((d) => d.id === BASE.id)) s.dhikrs.unshift(newDhikr(BASE));
+  s.dhikrs = s.dhikrs.map((d) => Object.assign(newDhikr(d), d));
+  if (!s.dhikrs.some((d) => d.id === s.active)) s.active = BASE.id;
+  return s;
+}
+
+let S = defaults();
+const D = () => S.dhikrs.find((d) => d.id === S.active) || S.dhikrs[0];
+
+/* ---------- IndexedDB: نسخة تلقائية ثانية ---------- */
+const idb = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('msbaha', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res((this.db = r.result));
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async get(k) {
+    const db = await this.open();
+    return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  },
+  async set(k, v) {
+    const db = await this.open();
+    return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+  },
+};
+
+async function load() {
+  let ls = null, db = null;
+  try { ls = migrate(JSON.parse(localStorage.getItem(KEY))); } catch (_) {}
+  try { db = migrate(await idb.get('state')); } catch (_) {}
+  let src;
+  if (valid(ls) && valid(db)) src = (db.updatedAt || 0) > (ls.updatedAt || 0) ? db : ls;
+  else src = valid(ls) ? ls : valid(db) ? db : null;
+  S = src ? normalize(JSON.parse(JSON.stringify(src))) : defaults();
+  if (!valid(ls) && valid(db)) setTimeout(() => toast('تمت استعادة بياناتك تلقائياً من النسخة الاحتياطية'), 600);
+  rollover(true);
+  save(true);
+}
+
+let idbTimer = 0;
+function save(now) {
+  S.updatedAt = Date.now();
+  for (const d of S.dhikrs) if (d.today.count > 0) d.history[d.today.date] = d.today.count;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {}
+  clearTimeout(idbTimer);
+  const write = () => {
+    const d = D();
+    idb.set('state', S).catch(() => {});
+    idb.set('status', { date: d.today.date, count: d.today.count, daily: d.daily, reminder: S.settings.reminder, arDigits: S.settings.arDigits }).catch(() => {});
+  };
+  now ? write() : (idbTimer = setTimeout(write, 700));
+}
+
+function rollover(silent) {
+  const k = dayKey();
+  let changed = false;
+  for (const d of S.dhikrs) {
+    if (d.today.date === k) continue;
+    if (d.today.count > 0) d.history[d.today.date] = d.today.count;
+    d.today = { date: k, count: 0 };
+    changed = true;
+  }
+  if (!changed) return false;
+  actions.length = 0;
+  save(true);
+  if (!silent) { render(); toast('يوم جديد — بدأ ورد اليوم'); }
+  return true;
+}
+
+/* ---------- الصوت ---------- */
+let ac = null, noise = null;
+function audio() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC({ latencyHint: 'interactive' });
+    const len = Math.floor(ac.sampleRate * 0.06);
+    noise = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = noise.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 5);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function clack() {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime;
+  const src = a.createBufferSource(); src.buffer = noise;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600 + Math.random() * 500; bp.Q.value = 5;
+  const g = a.createGain(); g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  src.connect(bp).connect(g).connect(a.destination); src.start(t);
+  const o = a.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(1150, t); o.frequency.exponentialRampToValueAtTime(620, t + 0.05);
+  const g2 = a.createGain(); g2.gain.setValueAtTime(0.18, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+  o.connect(g2).connect(a.destination); o.start(t); o.stop(t + 0.09);
+}
+function bell(big) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime, base = big ? 523.25 : 880, dur = big ? 2.4 : 1.3;
+  [[1, 0.22], [2.01, 0.1], [3.02, 0.06], [4.2, 0.03]].forEach(([m, v]) => {
+    const o = a.createOscillator(); o.type = 'sine'; o.frequency.value = base * m;
+    const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.1);
+  });
+}
+const vib = (p) => { if (S.settings.haptic && navigator.vibrate) try { navigator.vibrate(p); } catch (_) {} };
+
+/* ---------- التسبيح ---------- */
+const actions = [];
+function pushAction(a) { actions.push(a); if (actions.length > 300) actions.shift(); }
+
+function checkGoal(d) {
+  if (d.total >= d.goal && !d.goalDone) {
+    d.goalDone = true; save(true);
+    const isM = d.goal === 1000000;
+    celebrate(isM ? 'بلغت المليون' : 'بلغت هدفك',
+      `${fmt(d.goal)} × ${d.text}\nهنيئاً لك — تقبّل الله منك وجعله في ميزان حسناتك`, true);
+    return true;
+  }
+  return false;
+}
+
+function count() {
+  rollover();
+  const d = D();
+  d.total++; d.today.count++;
+  const c = d.today.count;
+  const milestone = c % 100 === 0;
+  if (S.settings.sound) milestone ? bell(false) : clack();
+  vib(milestone ? [25, 50, 25] : 12);
+  pushAction({ tap: d.id });
+  render(true); save();
+
+  if (c === d.daily && d.celebrated !== d.today.date) {
+    d.celebrated = d.today.date; save(true);
+    celebrate('أتممت ورد اليوم', `${fmt(d.daily)} × ${d.text}\nتقبّل الله منك`);
+  } else if (!checkGoal(d) && d.goal >= 100000 && d.total % 10000 === 0) {
+    toast(`ما شاء الله — المتبقي ${fmt(Math.max(0, d.goal - d.total))}`);
+  }
+}
+
+function undo() {
+  rollover();
+  const d = D();
+  // آخر عملية تخص الذكر الحالي
+  let i = actions.length - 1;
+  while (i >= 0 && (actions[i].tap || actions[i].dhikr) !== d.id) i--;
+  const last = i >= 0 ? actions[i] : null;
+  if (last && last.add) { actions.splice(i, 1); revertAdd(d, last.add, last.at); return; }
+  if (d.today.count <= 0) { toast('لا توجد تسبيحة اليوم للتراجع عنها'); return; }
+  if (last) actions.splice(i, 1);
+  d.today.count--; d.total = Math.max(0, d.total - 1);
+  if (d.total < d.goal) d.goalDone = false;
+  vib(8); render(); save();
+}
+
+/* ---------- إضافة عدد من خارج التطبيق ---------- */
+function addCount(n) {
+  rollover();
+  const d = D(), at = Date.now();
+  d.total += n;
+  d.added = (d.added || 0) + n;
+  d.adds = (d.adds || []).concat({ n, at, d: d.today.date }).slice(-200);
+  pushAction({ add: n, at, dhikr: d.id });
+  if (S.settings.sound) bell(false);
+  vib([20, 40, 20]);
+  render(true); save(true);
+  if (!checkGoal(d)) {
+    toast(`أُضيف ${fmt(n)} — المتبقي ${fmt(Math.max(0, d.goal - d.total))}`, 'تراجع', () => {
+      const i = actions.findIndex((a) => a.at === at);
+      if (i > -1) actions.splice(i, 1);
+      revertAdd(d, n, at);
+    });
+  }
+}
+function revertAdd(d, n, at) {
+  d.total = Math.max(0, d.total - n);
+  d.added = Math.max(0, (d.added || 0) - n);
+  d.adds = (d.adds || []).filter((a) => a.at !== at);
+  if (d.total < d.goal) d.goalDone = false;
+  vib(8); render(); save(true);
+  toast(`أُلغيت إضافة ${fmt(n)}`);
+}
+
+let addN = 0;
+function updateAddPreview() {
+  const d = D(), left = Math.max(0, d.goal - d.total);
+  $('#addPreview').textContent = fmt(Math.max(0, left - addN));
+  $('#addConfirm').textContent = addN > 0 ? `إضافة ${fmt(addN)}` : 'إضافة';
+  $('#addErr').hidden = true;
+}
+function openAdd() {
+  const d = D();
+  addN = 0;
+  $('#addInput').value = '';
+  $$('#presets .pill').forEach((b) => b.classList.remove('sel'));
+  $('#addTitle').textContent = d.id === BASE.id ? 'إضافة استغفار من خارج التطبيق' : 'إضافة عدد من خارج التطبيق';
+  $('#addSub').textContent = `اختر رقماً جاهزاً أو اكتب العدد — يُخصم من ${goalName(d)} لا من ورد اليوم`;
+  updateAddPreview();
+  openPanel('#addSheet', 'add');
+}
+function bindAdd() {
+  $('#btnAdd').addEventListener('click', openAdd);
+  $$('#presets .pill').forEach((b) => b.addEventListener('click', () => {
+    $$('#presets .pill').forEach((x) => x.classList.toggle('sel', x === b));
+    addN = +b.dataset.n; $('#addInput').value = ''; vib(8); updateAddPreview();
+  }));
+  $('#addInput').addEventListener('input', (e) => {
+    const v = toLatin(e.target.value).slice(0, 7);
+    addN = v ? parseInt(v, 10) : 0;
+    e.target.value = v ? fmt(addN) : '';
+    $$('#presets .pill').forEach((x) => x.classList.toggle('sel', +x.dataset.n === addN));
+    updateAddPreview();
+  });
+  $('#addConfirm').addEventListener('click', () => {
+    const err = (m) => { $('#addErr').textContent = m; $('#addErr').hidden = false; };
+    if (!addN || addN < 1) return err('اختر رقماً أو اكتب العدد أولاً');
+    if (addN > 1000000) return err(`الحد الأعلى للإضافة الواحدة ${fmt(1000000)}`);
+    const n = addN;
+    $('#addInput').blur();
+    popLayer('add');
+    setTimeout(() => addCount(n), 180);
+  });
+}
+
+/* ---------- قائمة الأذكار ---------- */
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function renderList() {
+  $('#dlist').innerHTML = S.dhikrs.map((d) => {
+    const left = Math.max(0, d.goal - d.total), pct = Math.min(100, (d.total / d.goal) * 100);
+    return `<div class="ditem${d.id === S.active ? ' on' : ''}" data-id="${esc(d.id)}" role="button" tabindex="0">
+      <span class="check"></span>
+      <span class="dt">
+        <span class="dn">${esc(d.text)}</span>
+        <span class="ds"><span>المتبقي <b>${fmt(left)}</b> من ${fmt(d.goal)}</span><span>الورد اليومي ${fmt(d.daily)}</span></span>
+        <span class="mini"><i style="width:${pct.toFixed(2)}%"></i></span>
+      </span>
+      <button class="dedit" data-edit="${esc(d.id)}" aria-label="تعديل"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
+    </div>`;
+  }).join('');
+}
+function openDhikrs() { renderList(); openPanel('#dhikrSheet', 'dhikrs'); }
+function selectDhikr(id) {
+  if (id === S.active) { popLayer('dhikrs'); return; }
+  S.active = id;
+  vib(10); save(true); render();
+  popLayer('dhikrs');
+  toast(`الذكر الحالي: ${D().text}`);
+}
+
+let editId = null;
+function openEdit(id) {
+  editId = id || null;
+  const d = id ? S.dhikrs.find((x) => x.id === id) : null;
+  const isBase = d && d.id === BASE.id;
+  $('#editTitle').textContent = d ? 'تعديل الذكر' : 'ذكر جديد';
+  $('#edText').value = d ? d.text : '';
+  $('#edText').disabled = !!isBase;
+  $('#edGoal').value = fmt(d ? d.goal : BASE.goal);
+  $('#edDaily').value = fmt(d ? d.daily : BASE.daily);
+  $('#suggest').hidden = !!d;
+  $('#suggest').innerHTML = SUGGEST.filter((t) => !S.dhikrs.some((x) => x.text === t))
+    .map((t) => `<button type="button">${esc(t)}</button>`).join('');
+  $('#edDelete').hidden = !d || isBase;
+  $('#edErr').hidden = true;
+  editHint();
+  openPanel('#editSheet', 'edit');
+}
+const numOf = (sel) => { const v = toLatin($(sel).value); return v ? parseInt(v, 10) : 0; };
+function editHint() {
+  const g = numOf('#edGoal'), w = numOf('#edDaily');
+  const d = editId ? S.dhikrs.find((x) => x.id === editId) : null;
+  let h = '';
+  if (g > 0 && w > 0) {
+    const left = Math.max(0, g - (d ? d.total : 0));
+    h = `بهذا الورد تُتم الهدف خلال <b>${fmt(Math.ceil(left / w))}</b> يوماً تقريباً`;
+    if (d && d.total) h += `<br>المنجز حتى الآن ${fmt(d.total)}`;
+  }
+  if (editId === BASE.id) h += (h ? '<br>' : '') + 'نص الذكر الأساسي ثابت، ويمكنك تعديل الهدف والورد';
+  $('#edHint').innerHTML = h;
+}
+function bindDhikrs() {
+  $('#btnDhikr').addEventListener('click', openDhikrs);
+  $('#dlist').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { e.stopPropagation(); openEdit(ed.dataset.edit); return; }
+    const it = e.target.closest('.ditem');
+    if (it) selectDhikr(it.dataset.id);
+  });
+  $('#dlist').addEventListener('keydown', (e) => {
+    const it = e.target.closest('.ditem');
+    if (it && e.target === it && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDhikr(it.dataset.id); }
+  });
+  $('#btnNewDhikr').addEventListener('click', () => openEdit(null));
+  $('#suggest').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('#edText').value = b.textContent; $('#edErr').hidden = true;
+  });
+  ['#edGoal', '#edDaily'].forEach((sel) => $(sel).addEventListener('input', (e) => {
+    const v = toLatin(e.target.value).slice(0, sel === '#edGoal' ? 10 : 7);
+    e.target.value = v ? fmt(parseInt(v, 10)) : '';
+    $('#edErr').hidden = true; editHint();
+  }));
+  $('#edSave').addEventListener('click', () => {
+    const err = (m) => { $('#edErr').textContent = m; $('#edErr').hidden = false; };
+    const text = $('#edText').value.trim().replace(/\s+/g, ' ');
+    const goal = numOf('#edGoal'), daily = numOf('#edDaily');
+    if (!text) return err('اكتب نص الذكر');
+    if (!goal || goal < 1) return err('اكتب الهدف الكلي');
+    if (!daily || daily < 1) return err('اكتب الورد اليومي');
+    if (daily > goal) return err('الورد اليومي أكبر من الهدف الكلي');
+    if (S.dhikrs.some((x) => x.text === text && x.id !== editId)) return err('هذا الذكر موجود في القائمة');
+    if (editId) {
+      const d = S.dhikrs.find((x) => x.id === editId);
+      if (d.id !== BASE.id) d.text = text;
+      d.goal = goal; d.daily = daily;
+      d.goalDone = d.total >= d.goal;
+      toast('تم حفظ التعديلات');
+    } else {
+      const d = newDhikr({ text, goal, daily });
+      S.dhikrs.push(d);
+      S.active = d.id;
+      toast(`أُضيف الذكر وأصبح الحالي`);
+    }
+    save(true); render();
+    popLayer('edit');
+    setTimeout(() => { if (openPanel.cur === 'dhikrs') renderList(); }, 60);
+  });
+  $('#edDelete').addEventListener('click', async () => {
+    const d = S.dhikrs.find((x) => x.id === editId);
+    if (!d || d.id === BASE.id) return;
+    if (!(await confirmBox('حذف هذا الذكر؟', `«${d.text}»\nسيُحذف عدّاده (${fmt(d.total)}) نهائياً.`))) return;
+    S.dhikrs = S.dhikrs.filter((x) => x.id !== d.id);
+    if (S.active === d.id) S.active = BASE.id;
+    for (let i = actions.length - 1; i >= 0; i--) if ((actions[i].tap || actions[i].dhikr) === d.id) actions.splice(i, 1);
+    save(true); render();
+    popLayer('edit');
+    setTimeout(() => { if (openPanel.cur === 'dhikrs') renderList(); }, 60);
+    toast('حُذف الذكر');
+  });
+}
+
+/* ---------- العرض ---------- */
+const R = 88, CIRC = 2 * Math.PI * R;
+function setupRing() { const p = $('#ringProg'); p.style.strokeDasharray = CIRC; p.style.strokeDashoffset = CIRC; }
+
+function render(bump) {
+  const d = D(), st = S.settings;
+  const left = Math.max(0, d.goal - d.total);
+
+  $('#leftCap').textContent = `المتبقي حتى ${goalName(d)}`;
+  $('#leftNum').textContent = fmt(left);
+  const pct = Math.min(100, (d.total / d.goal) * 100);
+  $('#barFill').style.width = pct + '%';
+  $('#pct').textContent = fmt(pct, { maximumFractionDigits: pct < 10 ? 2 : 1 }) + (st.arDigits ? '٪' : '%');
+  $('#doneNum').textContent = fmt(d.total);
+  $('#goalLbl').textContent = fmt(d.goal);
+
+  const dt = $('#dhikrText');
+  dt.textContent = d.text;
+  dt.className = 'dhikr-text' + (d.text.length > 34 ? ' xlong' : d.text.length > 18 ? ' long' : '');
+  $('#tasbih').setAttribute('aria-label', `سبّح: ${d.text}`);
+
+  const c = d.today.count, done = c >= d.daily;
+  $('#todayNum').textContent = fmt(c);
+  $('#dailyLbl').textContent = fmt(d.daily);
+  $('#todayOk').hidden = !done;
+  $('#ringProg').style.strokeDashoffset = CIRC * (1 - Math.min(1, c / d.daily));
+  $('#remainToday').innerHTML = d.total >= d.goal
+    ? `<b>اكتمل ${goalName(d)}</b> — تقبّل الله منك`
+    : done ? `زيادة خير: <b>${fmt(c - d.daily)}</b> بعد الورد`
+      : `تبقّى <b>${fmt(d.daily - c)}</b> لإتمام ورد اليوم`;
+
+  if (bump) { const n = $('#todayNum'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
+
+  if (!$('#focus').hidden) {
+    $('#focusDhikr').textContent = d.text;
+    $('#focusNum').textContent = fmt(c);
+    $('#focusSub').textContent = done ? `اكتمل الورد — زيادة ${fmt(c - d.daily)}` : `ورد اليوم من ${fmt(d.daily)}`;
+    $('#focusBar').style.width = Math.min(100, (c / d.daily) * 100) + '%';
+    $('#focusTotal').textContent = `المتبقي حتى ${goalName(d)} ${fmt(left)}`;
+  }
+
+  $('#dateLabel').textContent = new Intl.DateTimeFormat(st.arDigits ? 'ar-IQ-u-nu-arab' : 'ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const anyTotal = S.dhikrs.some((x) => x.total > 0);
+  $('#backupDot').hidden = !(anyTotal && Date.now() - Math.max(S.lastBackup || 0, S.createdAt || 0) > 7 * 864e5);
+}
+
+function ripple(host, x, y, fixed) {
+  const r = document.createElement('span');
+  r.className = 'ripple';
+  const rect = host.getBoundingClientRect();
+  const size = fixed ? 260 : rect.width * 0.9;
+  r.style.width = r.style.height = size + 'px';
+  r.style.left = (fixed ? x : x - rect.left) + 'px';
+  r.style.top = (fixed ? y : y - rect.top) + 'px';
+  host.appendChild(r);
+  setTimeout(() => r.remove(), 600);
+}
+
+function bindTasbih() {
+  const btn = $('#tasbih');
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    btn.classList.add('press');
+    ripple(btn, e.clientX, e.clientY);
+    count();
+  });
+  const up = () => btn.classList.remove('press');
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, up));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); count(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input,textarea') || e.repeat || openPanel.cur) return;
+    if (e.code === 'Space' && document.activeElement !== btn) { e.preventDefault(); count(); }
+  });
+}
+
+/* ---------- زر الرجوع (سلوك أندرويد) ---------- */
+const layers = [];
+function pushLayer(name, close) { layers.push({ name, close }); try { history.pushState({ layer: name }, ''); } catch (_) {} }
+let pendingBack = 0, skipPop = 0;
+function popLayer(name) {
+  const top = layers[layers.length - 1];
+  if (!top || top.name !== name) return;
+  layers.pop(); top.close();
+  // نُزيل مداخل السجل المؤقتة دفعة واحدة حتى لا تتعارض عمليات الرجوع المتتالية
+  if (++pendingBack === 1) setTimeout(() => {
+    const n = pendingBack; pendingBack = 0; skipPop++;
+    try { history.go(-n); } catch (_) { skipPop--; }
+  }, 0);
+}
+window.addEventListener('popstate', () => {
+  if (skipPop > 0) { skipPop--; return; }
+  const l = layers.pop(); if (l) l.close();
+});
+
+/* ---------- ملء الشاشة ---------- */
+let wakeLock = null;
+async function lockWake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => (wakeLock = null)); } } catch (_) {}
+}
+function openFocus() {
+  $('#focus').hidden = false;
+  render(); lockWake();
+  try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } catch (_) {}
+  const hint = $('#focusHint'); hint.style.opacity = 1;
+  setTimeout(() => (hint.style.opacity = 0), 3500);
+  pushLayer('focus', closeFocus);
+}
+function closeFocus() {
+  $('#focus').hidden = true;
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function bindFocus() {
+  const f = $('#focus');
+  f.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#focusExit')) return;
+    e.preventDefault(); ripple(f, e.clientX, e.clientY, true); count();
+  });
+  f.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('#focusExit').addEventListener('click', () => popLayer('focus'));
+  $('#btnFocus').addEventListener('click', openFocus);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { rollover(); if (!f.hidden) lockWake(); } else save(true);
+  });
+}
+
+/* ---------- اللوحات السفلية ---------- */
+function openPanel(sel, name) {
+  const prev = openPanel.cur ? openPanel.curSel : null;
+  const el = $(sel);
+  if (prev && prev !== sel) { $(prev).classList.remove('show'); }
+  $('#scrim').hidden = false; el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('#scrim').classList.add('show'); el.classList.add('show'); }));
+  const back = { cur: openPanel.cur, sel: openPanel.curSel };
+  openPanel.cur = name; openPanel.curSel = sel;
+  pushLayer(name, () => {
+    closePanel(sel, !!back.cur);
+    openPanel.cur = back.cur; openPanel.curSel = back.sel;
+    if (back.sel) { const p = $(back.sel); p.hidden = false; requestAnimationFrame(() => p.classList.add('show')); }
+  });
+}
+function closePanel(sel, keepScrim) {
+  const el = $(sel);
+  el.classList.remove('show');
+  if (!keepScrim) $('#scrim').classList.remove('show');
+  setTimeout(() => {
+    if (!el.classList.contains('show')) el.hidden = true;
+    if (!openPanel.cur) $('#scrim').hidden = true;
+  }, 300);
+}
+function openSheet() { syncSettings(); openPanel('#sheet', 'sheet'); }
+
+function syncSettings() {
+  const st = S.settings;
+  $('#setSound').checked = st.sound;
+  $('#setHaptic').checked = st.haptic;
+  $('#setDigits').checked = st.arDigits;
+  $('#setRem').checked = st.reminder.on;
+  $('#setRemTime').value = st.reminder.time;
+  $('#remTimeRow').classList.toggle('disabled', !st.reminder.on);
+  $('#backupInfo').textContent = S.lastBackup
+    ? `آخر نسخة: ${new Intl.DateTimeFormat(st.arDigits ? 'ar-IQ-u-nu-arab' : 'ar-IQ-u-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(S.lastBackup)}`
+    : 'الحفظ تلقائي على الجهاز — يُنصح بحفظ نسخة خارجية';
+  $('#btnShare').hidden = !navigator.canShare;
+  $('#installGroup').hidden = !deferredInstall;
+  if (!('vibrate' in navigator)) $('#setHaptic').closest('.row').querySelector('small').textContent = 'غير مدعوم في هذا المتصفح';
+}
+function bindSettings() {
+  $('#btnMenu').addEventListener('click', openSheet);
+  $('#scrim').addEventListener('click', () => openPanel.cur && popLayer(openPanel.cur));
+  $('#setSound').addEventListener('change', (e) => { S.settings.sound = e.target.checked; if (e.target.checked) clack(); save(); });
+  $('#setHaptic').addEventListener('change', (e) => { S.settings.haptic = e.target.checked; vib(30); save(); });
+  $('#setDigits').addEventListener('change', (e) => { S.settings.arDigits = e.target.checked; save(); render(); syncSettings(); });
+  $('#setRem').addEventListener('change', async (e) => { const ok = await setReminder(e.target.checked); e.target.checked = ok && e.target.checked; syncSettings(); });
+  $('#setRemTime').addEventListener('change', (e) => { S.settings.reminder.time = e.target.value || '20:00'; save(true); scheduleLocalReminder(); toast('تم ضبط وقت التذكير'); });
+  $('#btnUndo').addEventListener('click', undo);
+  $('#btnExport').addEventListener('click', exportBackup);
+  $('#btnShare').addEventListener('click', shareBackup);
+  $('#btnImport').addEventListener('click', () => $('#fileImport').click());
+  $('#fileImport').addEventListener('change', importBackup);
+
+  $('#btnResetToday').addEventListener('click', async () => {
+    const d = D();
+    if (!d.today.count) return toast('لا توجد تسبيحات اليوم لهذا الذكر');
+    if (!(await confirmBox('مسح تسبيحات اليوم؟', `«${d.text}»\nستُحذف ${fmt(d.today.count)} تسبيحة من ورد اليوم وتعود إلى المتبقي.\nالأعداد المضافة يدوياً لا تتأثر.`))) return;
+    d.total = Math.max(0, d.total - d.today.count); d.today.count = 0;
+    delete d.history[d.today.date];
+    if (d.celebrated === d.today.date) d.celebrated = '';
+    if (d.total < d.goal) d.goalDone = false;
+    for (let i = actions.length - 1; i >= 0; i--) if (actions[i].tap === d.id) actions.splice(i, 1);
+    save(true); render(); toast('تم مسح تسبيحات اليوم');
+  });
+  $('#btnResetAll').addEventListener('click', async () => {
+    const d = D();
+    if (!(await confirmBox('تصفير عدّاد هذا الذكر؟', `«${d.text}»\nسيعود المتبقي إلى ${fmt(d.goal)} ويُحذف المنجز (${fmt(d.total)}).\nيُنصح بحفظ نسخة احتياطية أولاً.`))) return;
+    Object.assign(d, { total: 0, added: 0, adds: [], today: { date: dayKey(), count: 0 }, history: {}, celebrated: '', goalDone: false });
+    for (let i = actions.length - 1; i >= 0; i--) if ((actions[i].tap || actions[i].dhikr) === d.id) actions.splice(i, 1);
+    save(true); render(); toast('بدأ العدّاد من جديد');
+  });
+}
+
+/* ---------- نافذة تأكيد ---------- */
+function confirmBox(title, body) {
+  return new Promise((res) => {
+    const m = $('#modal');
+    $('#modalTitle').textContent = title;
+    $('#modalBody').textContent = body;
+    m.hidden = false;
+    let settled = false;
+    const done = (v) => { if (settled) return; settled = true; m.hidden = true; res(v); };
+    $('#modalYes').onclick = () => { done(true); popLayer('modal'); };
+    $('#modalNo').onclick = () => { done(false); popLayer('modal'); };
+    m.onclick = (e) => { if (e.target === m) { done(false); popLayer('modal'); } };
+    pushLayer('modal', () => done(false));
+  });
+}
+
+/* ---------- الاحتفال ---------- */
+function celebrate(title, body, big) {
+  $('#celTitle').textContent = title;
+  $('#celBody').textContent = body;
+  const cf = $('#confetti'); cf.innerHTML = '';
+  for (let i = 0, n = big ? 90 : 50; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDuration = 2.2 + Math.random() * 2.8 + 's';
+    p.style.animationDelay = Math.random() * 0.8 + 's';
+    const s = 5 + Math.random() * 8;
+    p.style.width = s + 'px'; p.style.height = s * (0.5 + Math.random()) + 'px';
+    p.style.opacity = 0.6 + Math.random() * 0.4;
+    cf.appendChild(p);
+  }
+  $('#celebrate').hidden = false;
+  if (S.settings.sound) setTimeout(() => bell(true), 120);
+  vib(big ? [80, 60, 80, 60, 200] : [60, 60, 140]);
+  pushLayer('cel', () => ($('#celebrate').hidden = true));
+}
+
+/* ---------- التنبيه ---------- */
+let toastT = 0;
+function toast(msg, action, fn) {
+  const t = $('#toast');
+  t.innerHTML = '';
+  const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
+  if (action) { const b = document.createElement('button'); b.textContent = action; b.onclick = () => { t.classList.remove('show'); fn(); }; t.appendChild(b); }
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), action ? 8000 : 2600);
+}
+
+/* ---------- النسخ الاحتياطي ---------- */
+const backupBlob = () => new Blob([JSON.stringify({ app: APP_ID, format: 2, exportedAt: new Date().toISOString(), state: S }, null, 2)], { type: 'application/json' });
+const backupName = () => `masbaha-backup-${dayKey()}.json`;
+function markBackup() { S.lastBackup = Date.now(); save(true); syncSettings(); render(); }
+function exportBackup() {
+  const url = URL.createObjectURL(backupBlob());
+  const a = document.createElement('a');
+  a.href = url; a.download = backupName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  markBackup(); toast('تم حفظ ملف النسخة الاحتياطية');
+}
+async function shareBackup() {
+  const file = new File([backupBlob()], backupName(), { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'نسخة احتياطية — مسبحة المليون' }); markBackup(); toast('تمت مشاركة النسخة الاحتياطية'); }
+    catch (e) { if (e.name !== 'AbortError') exportBackup(); }
+  } else exportBackup();
+}
+async function importBackup(e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const st = data && data.app === APP_ID ? migrate(data.state) : null;
+    if (!valid(st)) throw new Error('bad');
+    const lines = st.dhikrs.map((d) => `${d.text}: المتبقي ${fmt(Math.max(0, d.goal - d.total))}`).join('\n');
+    if (!(await confirmBox('استعادة النسخة الاحتياطية؟', `${lines}\n\nستحلّ بيانات الملف محل البيانات الحالية.`))) return;
+    S = normalize(JSON.parse(JSON.stringify(st)));
+    S.lastBackup = Date.now();
+    actions.length = 0;
+    rollover(true); save(true); render(); syncSettings();
+    toast('تمت استعادة بياناتك');
+  } catch (_) {
+    toast('الملف غير صالح — اختر ملف نسخة احتياطية من هذا التطبيق');
+  }
+}
+
+/* ---------- التذكير اليومي ---------- */
+let remTimer = 0;
+async function swReg() {
+  try { return 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null; } catch (_) { return null; }
+}
+async function setReminder(on) {
+  if (on) {
+    if (!('Notification' in window)) { toast('الإشعارات غير مدعومة في هذا المتصفح'); return false; }
+    let p = Notification.permission;
+    if (p === 'default') p = await Notification.requestPermission();
+    if (p !== 'granted') { toast('لم يُسمح بالإشعارات — فعّلها من إعدادات المتصفح'); return false; }
+  }
+  S.settings.reminder.on = on;
+  save(true);
+  try {
+    const reg = await swReg();
+    if (reg && 'periodicSync' in reg) {
+      if (on) await reg.periodicSync.register('wird-reminder', { minInterval: 60 * 60 * 1000 });
+      else await reg.periodicSync.unregister('wird-reminder');
+    }
+  } catch (_) {}
+  scheduleLocalReminder();
+  if (on) toast(`سيصلك تذكير الساعة ${fmtTime(S.settings.reminder.time)} إن لم يكتمل الورد`);
+  return true;
+}
+function fmtTime(t) {
+  const [h, m] = t.split(':').map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  return new Intl.DateTimeFormat(S.settings.arDigits ? 'ar-IQ-u-nu-arab' : 'ar-IQ-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(d);
+}
+function scheduleLocalReminder() {
+  clearTimeout(remTimer);
+  if (!S.settings.reminder.on) return;
+  const [h, m] = S.settings.reminder.time.split(':').map(Number);
+  const now = new Date(), at = new Date();
+  at.setHours(h, m, 0, 0);
+  if (at <= now) at.setDate(at.getDate() + 1);
+  remTimer = setTimeout(async () => {
+    rollover();
+    const d = D();
+    if (d.today.count < d.daily && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const reg = await swReg();
+        const opts = { body: `تبقّى ${fmt(d.daily - d.today.count)} من ورد «${d.text}» لهذا اليوم`, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: 'wird', dir: 'rtl', lang: 'ar', vibrate: [100, 50, 100] };
+        reg ? reg.showNotification('تذكير الورد اليومي', opts) : new Notification('تذكير الورد اليومي', opts);
+        idb.set('lastNotified', dayKey()).catch(() => {});
+      } catch (_) {}
+    }
+    scheduleLocalReminder();
+  }, Math.min(at - now, 2147483000));
+}
+
+/* ---------- PWA ---------- */
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  try {
+    if (!localStorage.getItem('msbaha.installHint')) {
+      localStorage.setItem('msbaha.installHint', '1');
+      setTimeout(() => toast('ثبّت المسبحة على شاشتك الرئيسية', 'تثبيت', doInstall), 2500);
+    }
+  } catch (_) {}
+});
+window.addEventListener('appinstalled', () => { deferredInstall = null; toast('تم تثبيت التطبيق — بارك الله فيك'); });
+async function doInstall() {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice.catch(() => {});
+  deferredInstall = null; syncSettings();
+}
+function registerSW() {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const ask = (w) => toast('يتوفر تحديث جديد للتطبيق', 'تحديث', () => w.postMessage('skipWaiting'));
+    if (reg.waiting && navigator.serviceWorker.controller) ask(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+    });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+
+/* ---------- التشغيل ---------- */
+(async function init() {
+  setupRing();
+  await load();
+  render();
+  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs();
+  $('#btnInstall').addEventListener('click', doInstall);
+  $('#celOk').addEventListener('click', () => popLayer('cel'));
+  registerSW();
+  scheduleLocalReminder();
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
+  window.addEventListener('pagehide', () => save(true));
+  setInterval(() => rollover(), 30000);
+  const q = new URLSearchParams(location.search);
+  if (q.get('focus') === '1') openFocus();
+  const anyTotal = S.dhikrs.some((x) => x.total > 0);
+  if (anyTotal && Date.now() - Math.max(S.lastBackup || 0, S.createdAt || 0) > 14 * 864e5 && !q.get('focus')) {
+    setTimeout(() => toast('لم تحفظ نسخة احتياطية منذ مدة', 'احفظ الآن', shareBackup), 1800);
+  }
+})();

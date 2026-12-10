@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>مسبحة المليون استغفار</title>
+<meta name="claude:search" content="مسبحة إلكترونية لإتمام مليون استغفار، بعداد تنازلي من المليون وورد يومي ٢٬٧٤٠ استغفارة. يضغط المستخدم زر التسبيح أو يضيف أعداداً سبّحها خارج التطبيق. تصميم فيروزي هادئ بخط عربي ناعم.">
+<meta name="description" content="مسبحة إلكترونية لإتمام مليون استغفار مع ورد يومي ٢٬٧٤٠ استغفارة">
+<meta name="theme-color" content="#4E8587">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="مسبحة المليون">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="appbar">
+    <div>
+      <h1>مسبحة المليون</h1>
+      <p class="sub" id="dateLabel"></p>
+    </div>
+    <div class="actions">
+      <button class="icon-btn" id="btnFocus" aria-label="وضع ملء الشاشة">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+      <button class="icon-btn" id="btnMenu" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span class="dot" id="backupDot" hidden></span>
+      </button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="card million" aria-label="المتبقي حتى المليون">
+      <div class="m-cap" id="leftCap">المتبقي حتى المليون</div>
+      <div class="m-num" id="leftNum">١٬٠٠٠٬٠٠٠</div>
+      <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+      <div class="m-meta">
+        <span>المنجز <b id="doneNum">٠</b></span>
+        <span id="pct">٠٪</span>
+        <span>من <b id="goalLbl">١٬٠٠٠٬٠٠٠</b></span>
+      </div>
+    </section>
+
+    <button class="dhikr" id="btnDhikr" aria-label="تغيير الذكر">
+      <span class="dhikr-text" id="dhikrText">أَسْتَغْفِرُ اللّٰهَ</span>
+      <span class="dhikr-switch"><svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>تغيير الذكر</span>
+    </button>
+
+    <section class="tasbih-wrap">
+      <button class="tasbih" id="tasbih" aria-label="سبّح: أستغفر الله">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-track" cx="100" cy="100" r="88"/>
+          <circle class="ring-prog" id="ringProg" cx="100" cy="100" r="88"/>
+        </svg>
+        <span class="core">
+          <span class="today-num" id="todayNum">٠</span>
+          <span class="today-of">ورد اليوم من <b id="dailyLbl">٢٬٧٤٠</b></span>
+          <span class="today-ok" id="todayOk" hidden>اكتمل الورد ✓</span>
+        </span>
+      </button>
+      <div class="remain" id="remainToday"></div>
+    </section>
+
+    <section class="actions-row">
+      <button class="pill" id="btnUndo">
+        <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        تراجع
+      </button>
+      <button class="pill primary" id="btnAdd">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        إضافة عدد
+      </button>
+    </section>
+  </main>
+</div>
+
+<!-- ملء الشاشة -->
+<div class="focus" id="focus" hidden>
+  <button class="focus-exit" id="focusExit" aria-label="خروج">
+    <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
+  <div class="focus-inner">
+    <div class="focus-dhikr" id="focusDhikr">أَسْتَغْفِرُ اللّٰهَ</div>
+    <div class="focus-num" id="focusNum">٠</div>
+    <div class="focus-sub" id="focusSub"></div>
+    <div class="focus-bar"><div class="focus-bar-fill" id="focusBar"></div></div>
+    <div class="focus-total" id="focusTotal"></div>
+  </div>
+  <div class="focus-hint" id="focusHint">المس أي مكان في الشاشة للتسبيح</div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- إضافة عدد -->
+<aside class="sheet" id="addSheet" aria-label="إضافة عدد" hidden>
+  <div class="handle"></div>
+  <h2 class="sheet-title" id="addTitle">إضافة استغفار من خارج التطبيق</h2>
+  <p class="sheet-sub" id="addSub">اختر رقماً جاهزاً أو اكتب العدد — يُخصم من المليون</p>
+  <div class="presets" id="presets">
+    <button class="pill" data-n="500">٥٠٠</button>
+    <button class="pill" data-n="1000">١٬٠٠٠</button>
+    <button class="pill" data-n="2000">٢٬٠٠٠</button>
+    <button class="pill" data-n="3000">٣٬٠٠٠</button>
+  </div>
+  <input class="num-input" id="addInput" type="text" inputmode="numeric" placeholder="عدد آخر" maxlength="9" autocomplete="off">
+  <div class="preview">
+    <span>المتبقي بعد الإضافة</span>
+    <b id="addPreview">—</b>
+  </div>
+  <p class="err" id="addErr" hidden></p>
+  <button class="pill primary wide" id="addConfirm">إضافة</button>
+</aside>
+
+<!-- قائمة الأذكار -->
+<aside class="sheet" id="dhikrSheet" aria-label="الأذكار" hidden>
+  <div class="handle"></div>
+  <h2 class="sheet-title">الأذكار</h2>
+  <p class="sheet-sub">لكل ذكر عدّاده وهدفه وورده المستقل</p>
+  <div class="dlist" id="dlist"></div>
+  <button class="pill wide" id="btnNewDhikr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>ذكر جديد</button>
+</aside>
+
+<!-- إضافة / تعديل ذكر -->
+<aside class="sheet" id="editSheet" aria-label="تعديل الذكر" hidden>
+  <div class="handle"></div>
+  <h2 class="sheet-title" id="editTitle">ذكر جديد</h2>
+  <label class="field"><span>نص الذكر</span>
+    <input class="num-input txt" id="edText" type="text" maxlength="80" placeholder="سُبْحَانَ اللّٰهِ وَبِحَمْدِهِ" autocomplete="off">
+  </label>
+  <div class="suggest" id="suggest"></div>
+  <div class="two">
+    <label class="field"><span>الهدف الكلي</span>
+      <input class="num-input" id="edGoal" type="text" inputmode="numeric" maxlength="13" placeholder="١٬٠٠٠٬٠٠٠" autocomplete="off">
+    </label>
+    <label class="field"><span>الورد اليومي</span>
+      <input class="num-input" id="edDaily" type="text" inputmode="numeric" maxlength="9" placeholder="٢٬٧٤٠" autocomplete="off">
+    </label>
+  </div>
+  <p class="hint" id="edHint"></p>
+  <p class="err" id="edErr" hidden></p>
+  <button class="pill primary wide" id="edSave">حفظ</button>
+  <button class="pill wide danger-btn" id="edDelete" hidden>حذف هذا الذكر</button>
+</aside>
+
+<!-- الإعدادات -->
+<aside class="sheet" id="sheet" aria-label="الإعدادات" hidden>
+  <div class="handle"></div>
+  <h2 class="sheet-title">الإعدادات</h2>
+
+  <div class="group">
+    <label class="row"><span class="row-t"><b>المؤثرات الصوتية</b><small>صوت خرزة عند كل تسبيحة وجرس كل ١٠٠</small></span><input type="checkbox" class="switch" id="setSound"></label>
+    <label class="row"><span class="row-t"><b>الاهتزاز اللمسي</b><small>نبضة قصيرة عند كل تسبيحة</small></span><input type="checkbox" class="switch" id="setHaptic"></label>
+    <label class="row"><span class="row-t"><b>الأرقام العربية المشرقية</b><small>١٢٣ بدلاً من 123</small></span><input type="checkbox" class="switch" id="setDigits"></label>
+  </div>
+
+  <div class="group">
+    <label class="row"><span class="row-t"><b>التذكير اليومي</b><small>إشعار إن لم يكتمل ورد اليوم</small></span><input type="checkbox" class="switch" id="setRem"></label>
+    <label class="row" id="remTimeRow"><span class="row-t"><b>وقت التذكير</b></span><input type="time" id="setRemTime" class="time"></label>
+  </div>
+
+  <div class="group">
+    <div class="row"><span class="row-t"><b>النسخ الاحتياطي</b><small id="backupInfo">الحفظ تلقائي على الجهاز</small></span></div>
+    <div class="btn-row">
+      <button class="btn" id="btnExport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>حفظ نسخة</button>
+      <button class="btn" id="btnShare"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>مشاركة</button>
+      <button class="btn" id="btnImport"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 21h16"/></svg>استعادة</button>
+      <input type="file" id="fileImport" accept="application/json,.json" hidden>
+    </div>
+  </div>
+
+  <div class="group" id="installGroup" hidden>
+    <button class="row as-btn" id="btnInstall"><span class="row-t"><b>تثبيت التطبيق</b><small>أضِفه إلى الشاشة الرئيسية ليعمل دون إنترنت</small></span></button>
+  </div>
+
+  <div class="group danger">
+    <button class="row as-btn" id="btnResetToday"><span class="row-t"><b>مسح تسبيحات اليوم</b><small>للذكر الحالي فقط</small></span></button>
+    <button class="row as-btn" id="btnResetAll"><span class="row-t"><b>تصفير عدّاد الذكر الحالي</b><small>يعود المتبقي إلى الهدف كاملاً</small></span></button>
+  </div>
+  <p class="foot">ورد يومي ٢٬٧٤٠ × ٣٦٥ يوماً ≈ مليون استغفارة في سنة</p>
+</aside>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalBody"></p>
+    <div class="modal-actions">
+      <button class="pill primary" id="modalYes">تأكيد</button>
+      <button class="pill" id="modalNo">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<div class="celebrate" id="celebrate" hidden>
+  <div class="confetti" id="confetti"></div>
+  <div class="cel-box">
+    <svg class="cel-star" viewBox="0 0 100 100" aria-hidden="true"><g fill="#F5E6C8"><rect x="22" y="22" width="56" height="56" rx="4"/><rect x="22" y="22" width="56" height="56" rx="4" transform="rotate(45 50 50)"/></g><circle cx="50" cy="50" r="15" fill="#3E6E70"/></svg>
+    <h3 id="celTitle"></h3>
+    <p id="celBody"></p>
+    <button class="pill primary" id="celOk">الحمد لله</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
