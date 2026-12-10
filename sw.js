@@ -1,5 +1,5 @@
 /* Service Worker — مسبحة المليون استغفار */
-const VERSION = 'msbaha-v3.2.0';
+const VERSION = 'msbaha-v3.3.0';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = 'msbaha-fonts';
 const ASSETS = [
@@ -16,7 +16,8 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)));
+  // cache: 'reload' يتجاوز الذاكرة المؤقتة للمتصفح حتى لا تُخزَّن نسخة قديمة من الملفات
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {
@@ -60,7 +61,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       const cache = await caches.open(SHELL);
       const cached = await cache.match('./index.html');
-      const net = fetch(req).then((r) => { if (r.ok) cache.put('./index.html', r.clone()); return r; }).catch(() => null);
+      const net = fetch(req, { cache: 'no-cache' }).then((r) => { if (r.ok) cache.put('./index.html', r.clone()); return r; }).catch(() => null);
       return cached || (await net) || new Response('غير متصل', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     })());
     return;
@@ -69,7 +70,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(SHELL);
     const cached = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
+    const net = fetch(req, { cache: 'no-cache' }).then((r) => { if (r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
     return cached || (await net) || new Response('', { status: 504 });
   })());
 });
