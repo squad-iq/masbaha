@@ -658,9 +658,8 @@ const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربع�
 const SHARED = { tue: 'مشتركة مع السجاد والباقر والصادق', wed: 'مشتركة مع الكاظم والرضا والجواد والهادي' };
 const JAMIA = [
   { k: 'ashura', n: 'زيارة عاشوراء', h: 'زيارة الإمام الحسين عليه السلام' },
-  { k: 'amin', n: 'زيارة أمين الله', h: 'لأمير المؤمنين وسائر الأئمة عليهم السلام' },
-  { k: 'jamia', n: 'الزيارة الجامعة الكبيرة', h: 'لجميع الأئمة عليهم السلام' },
-  { k: 'yasin', n: 'زيارة آل ياسين', h: 'للإمام المهدي عجّل الله فرجه' },
+  { k: 'amin', n: 'زيارة أمين الله', h: 'زيارة الإمام علي أمير المؤمنين عليه السلام' },
+  { k: 'yasin', n: 'زيارة آل ياسين', h: 'زيارة الإمام المهدي عجّل الله فرجه' },
 ];
 let ZY = null, zyLoading = null;
 function loadZiyarat() {
@@ -694,7 +693,7 @@ async function openZiyarah(k, idx) {
   $('#rdTitle').textContent = m ? `زيارة ${m.n} ${m.h}` : z.t;
   $('#rdSub').textContent = z.s;
   $('#rdBody').innerHTML = z.l.map((l) => l.startsWith('#') ? `<p class="note">${esc(l.slice(1))}</p>` : `<p>${zyLine(l)}</p>`).join('')
-    + `<p class="rd-end">المصدر: ${esc(z.s || data.source)}</p>`;
+    + (z.src ? `<p class="rd-end">المصدر: ${esc(z.src)}</p>` : '');
   zyFont();
   $('#rdBody').scrollTop = 0;
   $('#reader').hidden = false;
