@@ -39,7 +39,7 @@ const defaults = () => ({
   v: 2,
   active: BASE.id,
   dhikrs: [newDhikr(BASE)],
-  settings: { sound: true, haptic: true, arDigits: true, reminder: { on: false, time: '20:00' } },
+  settings: { sound: true, haptic: true, arDigits: true, reminder: { on: false, time: '20:00' }, fri: { on: false } },
   lastBackup: 0, createdAt: Date.now(), updatedAt: 0,
 });
 
@@ -69,6 +69,7 @@ function normalize(s) {
   const base = defaults();
   s.settings = Object.assign(base.settings, s.settings || {});
   s.settings.reminder = Object.assign({ on: false, time: '20:00' }, s.settings.reminder || {});
+  s.settings.fri = Object.assign({ on: false }, s.settings.fri || {});
   if (!s.dhikrs.some((d) => d.id === BASE.id)) s.dhikrs.unshift(newDhikr(BASE));
   s.dhikrs = s.dhikrs.map((d) => Object.assign(newDhikr(d), d));
   if (!s.dhikrs.some((d) => d.id === s.active)) s.active = BASE.id;
@@ -122,7 +123,7 @@ function save(now) {
   const write = () => {
     const d = D();
     idb.set('state', S).catch(() => {});
-    idb.set('status', { date: d.today.date, count: d.today.count, daily: d.daily, reminder: S.settings.reminder, arDigits: S.settings.arDigits }).catch(() => {});
+    idb.set('status', { date: d.today.date, count: d.today.count, daily: d.daily, reminder: S.settings.reminder, fri: S.settings.fri, arDigits: S.settings.arDigits }).catch(() => {});
   };
   now ? write() : (idbTimer = setTimeout(write, 700));
 }
@@ -909,6 +910,7 @@ function syncSettings() {
   $('#setHaptic').checked = st.haptic;
   $('#setDigits').checked = st.arDigits;
   $('#setRem').checked = st.reminder.on;
+  $('#setFri').checked = st.fri.on;
   $('#setRemTime').value = st.reminder.time;
   $('#remTimeRow').classList.toggle('disabled', !st.reminder.on);
   $('#backupInfo').textContent = S.lastBackup
@@ -925,6 +927,7 @@ function bindSettings() {
   $('#setHaptic').addEventListener('change', (e) => { S.settings.haptic = e.target.checked; vib(30); save(); });
   $('#setDigits').addEventListener('change', (e) => { S.settings.arDigits = e.target.checked; save(); render(); syncSettings(); });
   $('#setRem').addEventListener('change', async (e) => { const ok = await setReminder(e.target.checked); e.target.checked = ok && e.target.checked; syncSettings(); });
+  $('#setFri').addEventListener('change', async (e) => { const ok = await setFriday(e.target.checked); e.target.checked = ok && e.target.checked; syncSettings(); });
   $('#setRemTime').addEventListener('change', (e) => { S.settings.reminder.time = e.target.value || '20:00'; save(true); scheduleLocalReminder(); toast('تم ضبط وقت التذكير'); });
   $('#btnUndo').addEventListener('click', undo);
   $('#btnExport').addEventListener('click', exportBackup);
@@ -1045,22 +1048,28 @@ let remTimer = 0;
 async function swReg() {
   try { return 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null; } catch (_) { return null; }
 }
-async function setReminder(on) {
-  if (on) {
-    if (!('Notification' in window)) { toast('الإشعارات غير مدعومة في هذا المتصفح'); return false; }
-    let p = Notification.permission;
-    if (p === 'default') p = await Notification.requestPermission();
-    if (p !== 'granted') { toast('لم يُسمح بالإشعارات — فعّلها من إعدادات المتصفح'); return false; }
-  }
-  S.settings.reminder.on = on;
-  save(true);
+async function askNotify() {
+  if (!('Notification' in window)) { toast('الإشعارات غير مدعومة في هذا المتصفح'); return false; }
+  let p = Notification.permission;
+  if (p === 'default') p = await Notification.requestPermission();
+  if (p !== 'granted') { toast('لم يُسمح بالإشعارات — فعّلها من إعدادات المتصفح'); return false; }
+  return true;
+}
+/* المزامنة الدورية مشتركة بين التذكير اليومي وتذكير الجمعة */
+async function syncPeriodic() {
   try {
     const reg = await swReg();
     if (reg && 'periodicSync' in reg) {
-      if (on) await reg.periodicSync.register('wird-reminder', { minInterval: 60 * 60 * 1000 });
+      if (S.settings.reminder.on || S.settings.fri.on) await reg.periodicSync.register('wird-reminder', { minInterval: 60 * 60 * 1000 });
       else await reg.periodicSync.unregister('wird-reminder');
     }
   } catch (_) {}
+}
+async function setReminder(on) {
+  if (on && !(await askNotify())) return false;
+  S.settings.reminder.on = on;
+  save(true);
+  await syncPeriodic();
   scheduleLocalReminder();
   if (on) toast(`سيصلك تذكير الساعة ${fmtTime(S.settings.reminder.time)} إن لم يكتمل الورد`);
   return true;
@@ -1090,6 +1099,37 @@ function scheduleLocalReminder() {
     }
     scheduleLocalReminder();
   }, Math.min(at - now, 2147483000));
+}
+
+/* ---------- تذكير الجمعة ---------- */
+const FRI_HOUR = 11; // قبل صلاة الظهر
+async function setFriday(on) {
+  if (on && !(await askNotify())) return false;
+  S.settings.fri.on = on;
+  save(true);
+  await syncPeriodic();
+  if (on) toast('سيصلك تذكير يوم الجمعة قبل صلاة الظهر');
+  checkFriday();
+  return true;
+}
+/* احتياط: إن كان التطبيق مفتوحاً يوم الجمعة بعد الوقت ولم يصل الإشعار بعد */
+let friTimer = 0;
+async function checkFriday() {
+  clearTimeout(friTimer);
+  if (!S.settings.fri.on || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const now = new Date();
+  if (now.getDay() !== 5) return;
+  const at = new Date(); at.setHours(FRI_HOUR, 0, 0, 0);
+  if (now < at) { friTimer = setTimeout(checkFriday, Math.min(at - now + 1000, 2147483000)); return; }
+  try {
+    const reg = await swReg();
+    if (reg && reg.active) reg.active.postMessage('friday');
+  } catch (_) {}
+}
+function openFromNotice(what) {
+  if (what !== 'yasin') return;
+  setTab('ziyarat', true);
+  openZiyarah('yasin');
 }
 
 /* ---------- PWA ---------- */
@@ -1123,6 +1163,7 @@ function registerSW() {
   }).catch(() => {});
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.open) openFromNotice(e.data.open); });
 }
 
 /* ---------- التشغيل ---------- */
@@ -1141,6 +1182,9 @@ function registerSW() {
   setInterval(() => rollover(), 30000);
   const q = new URLSearchParams(location.search);
   if (q.get('focus') === '1') { setTab('main', true); openFocus(); }
+  if (q.get('open')) { openFromNotice(q.get('open')); history.replaceState(history.state, '', location.pathname); }
+  navigator.serviceWorker && navigator.serviceWorker.ready.then(checkFriday).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkFriday(); });
   const anyTotal = S.dhikrs.some((x) => x.total > 0);
   if (anyTotal && Date.now() - Math.max(S.lastBackup || 0, S.createdAt || 0) > 14 * 864e5 && !q.get('focus')) {
     setTimeout(() => toast('لم تحفظ نسخة احتياطية منذ مدة', 'احفظ الآن', shareBackup), 1800);

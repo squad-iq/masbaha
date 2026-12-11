@@ -1,5 +1,5 @@
 /* Service Worker — مسبحة المليون استغفار */
-const VERSION = 'msbaha-v4.4.0';
+const VERSION = 'msbaha-v4.5.0';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = 'msbaha-fonts';
 const ASSETS = [
@@ -31,6 +31,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('message', (e) => {
   if (e.data === 'skipWaiting') self.skipWaiting();
+  if (e.data === 'friday') e.waitUntil(maybeFriday().catch(() => {}));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -129,15 +130,47 @@ async function maybeRemind() {
   await idbSet('lastNotified', today);
 }
 
+/* ---------- تذكير الجمعة ---------- */
+const FRI_HOUR = 11;
+const FRI_MSGS = [
+  'اللّهمّ صلِّ على محمّدٍ وآلِ محمّدٍ وعجِّلْ فرجَهم',
+  'اللّهمّ عجِّلْ لوليِّك الفرجَ والعافيةَ والنصر',
+  'السلامُ عليك يا بقيّةَ اللهِ في أرضه',
+  'اللّهمّ كن لوليّك الحجّة بن الحسن صلواتك عليه وعلى آبائه في هذه الساعة وفي كلّ ساعة وليّاً وحافظاً وقائداً وناصراً ودليلاً وعيناً، حتّى تُسكنَه أرضَك طوعاً وتمتّعَه فيها طويلاً',
+];
+async function maybeFriday() {
+  const st = await idbGet('status');
+  if (!st || !st.fri || !st.fri.on) return;
+  const now = new Date();
+  if (now.getDay() !== 5 || now.getHours() < FRI_HOUR) return;
+  const today = dayKey(now);
+  if ((await idbGet('lastFriday')) === today) return;
+  await idbSet('lastFriday', today);
+  const wk = Math.floor(now.getTime() / 6048e5);
+  await self.registration.showNotification('جمعة مباركة', {
+    body: FRI_MSGS[wk % FRI_MSGS.length],
+    icon: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',
+    tag: 'friday',
+    dir: 'rtl',
+    lang: 'ar',
+    vibrate: [100, 50, 100],
+    data: { open: 'yasin' },
+  });
+}
+
 self.addEventListener('periodicsync', (e) => {
-  if (e.tag === 'wird-reminder') e.waitUntil(maybeRemind());
+  if (e.tag === 'wird-reminder') e.waitUntil(Promise.all([maybeRemind().catch(() => {}), maybeFriday().catch(() => {})]));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const open = e.notification.data && e.notification.data.open;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow('./');
+    for (const c of all) {
+      if ('focus' in c) { await c.focus(); if (open) c.postMessage({ open }); return; }
+    }
+    return self.clients.openWindow(open ? `./?open=${open}` : './');
   })());
 });
