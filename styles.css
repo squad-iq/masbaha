@@ -153,6 +153,13 @@ svg{display:block}
 .rd-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 18px calc(var(--safe-b) + 40px);
   font-family:var(--quran);font-weight:400;font-size:var(--rd-size,24px);line-height:2.05;color:var(--ink);-webkit-user-select:text;user-select:text}
 .rd-body p{margin:0 0 .55em}
+.rd-body .flow{text-align:justify;text-align-last:right;line-height:2.15;margin:0 0 .9em}
+.rd-body .bsm{text-align:center;color:var(--acc);font-size:1.02em;margin:.1em 0 .7em}
+.rd-body .orn{text-align:center;color:var(--acc);font-size:1.15em;margin:.6em 0 0}
+.rd-body .al{color:var(--acc)}
+.rd-body .note{text-align:center}
+.rd-prog{height:3px;background:var(--bg-deep);flex:none}
+.rd-prog i{display:block;height:100%;background:var(--acc);transform-origin:right;transform:scaleX(0);transition:transform .12s linear}
 .rd-body .note{font-family:var(--ui);font-size:.62em;line-height:1.8;color:var(--acc);font-weight:700;margin:1em 0 .5em;padding:8px 12px;border-radius:12px;background:var(--acc2)}
 .rd-body .var{color:var(--mut);font-size:.8em}
 .rd-end{font-family:var(--ui);text-align:center;font-size:13px;color:var(--mut);margin-top:2em;padding-top:1em;border-top:1px solid var(--ln)}

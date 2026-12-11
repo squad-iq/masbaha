@@ -681,10 +681,32 @@ function renderZiyaratList() {
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2"/></svg></span>
       <span class="zy-t"><b>${esc(j.n)}</b><small>${esc(j.h)}</small></span>${CHEV}</button>`).join('');
 }
-function zyFont() { const f = S.zyFont || 24; $('#rdBody').style.setProperty('--rd-size', f + 'px'); }
+function zyFont() { const f = S.zyFont || 24; $('#rdBody').style.setProperty('--rd-size', f + 'px'); if (!$('#reader').hidden) zyProgress(); }
 function zyLine(t) {
   // الأقواس في مفاتيح الجنان «نسخة بدل» أو زيادة في بعض النسخ: تُعرض أصغر وأخفّ
-  return esc(t).replace(/(\([^)]*\)|\[[^\]]*\])/g, '<span class="var">$1</span>');
+  return esc(t).replace(/(\([^)]*\)|\[[^\]]*\])/g, '<span class="var">$1</span>')
+    // لفظ الجلالة بلون مميّز (دون «اللّهمّ»)
+    .replace(/(ا?لل[\u064B-\u0652\u0670]*ه[\u064B-\u0652]*)(?![\u064B-\u0652]*م)/g, '<span class="al">$1</span>');
+}
+/* نمط «صفحة كتاب»: نص متصل، وفقرة جديدة عند مطالع المعاني (الشهادة، الدعاء، النداء…) لا عند كل سلام */
+const ZY_STRIP = (s) => s.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا');
+const ZY_PARA = /^(و?ا?شهد|اللهم|يا مولاي|يا ابا|بابي|الحمد|اتيتك|زرتك|اسال|انت الهي|سلام على|يا ولي|انا اصلي|صل عليه|اني|فعليك|السلام عليك حين|السلام عليك ايها الامام|السلام عليك ورحمة|والسلام عليك)/;
+function zyBody(lines) {
+  const out = []; let para = [], prevSalam = false;
+  const flush = () => { if (para.length) out.push(`<p class="flow">${para.map(zyLine).join(' ')}</p>`); para = []; };
+  for (const l of lines) {
+    if (l.startsWith('#')) { flush(); prevSalam = false; out.push(`<p class="note">${esc(l.slice(1))}</p>`); continue; }
+    const k = ZY_STRIP(l), salam = /^و?ا?لسلام علي/.test(k);
+    // فقرة جديدة عند مطلع معنى جديد، أو عند بداية سلسلة السلامات
+    if (para.length && (ZY_PARA.test(k) || (salam && !prevSalam))) flush();
+    para.push(l); prevSalam = salam || (prevSalam && !ZY_PARA.test(k));
+  }
+  flush();
+  return out.join('');
+}
+function zyProgress() {
+  const b = $('#rdBody'), max = b.scrollHeight - b.clientHeight;
+  $('#rdProg').style.transform = `scaleX(${max > 0 ? Math.min(1, b.scrollTop / max) : 1})`;
 }
 async function openZiyarah(k, idx) {
   let data;
@@ -693,11 +715,12 @@ async function openZiyarah(k, idx) {
   const m = idx != null ? MASOOM[idx] : null;
   $('#rdTitle').textContent = m ? `زيارة ${m.n} ${m.h}` : z.t;
   $('#rdSub').textContent = z.s;
-  $('#rdBody').innerHTML = z.l.map((l) => l.startsWith('#') ? `<p class="note">${esc(l.slice(1))}</p>` : `<p>${zyLine(l)}</p>`).join('')
-    + (z.src ? `<p class="rd-end">المصدر: ${esc(z.src)}</p>` : '');
+  $('#rdBody').innerHTML = '<p class="bsm">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ</p>' + zyBody(z.l)
+    + '<p class="orn">۞</p>' + (z.src ? `<p class="rd-end">المصدر: ${esc(z.src)}</p>` : '');
   zyFont();
   $('#rdBody').scrollTop = 0;
   $('#reader').hidden = false;
+  zyProgress();
   lockWake();
   pushLayer('reader', closeReader);
 }
@@ -711,6 +734,7 @@ function bindZiyarat() {
   $('#zyMasoom').addEventListener('click', onPick);
   $('#zyJamia').addEventListener('click', onPick);
   $('#rdBack').addEventListener('click', () => popLayer('reader'));
+  $('#rdBody').addEventListener('scroll', zyProgress, { passive: true });
   const step = (d) => { S.zyFont = Math.max(18, Math.min(38, (S.zyFont || 24) + d)); zyFont(); save(); vib(8); };
   $('#rdMinus').addEventListener('click', () => step(-2));
   $('#rdPlus').addEventListener('click', () => step(2));
