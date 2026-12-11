@@ -558,18 +558,24 @@ function stopPrayer() {
 }
 /* تثبيت التعريض: الكاميرا تعوّض الإظلام تلقائياً فيضعف الفرق عند السجود (خصوصاً في ضوء النهار) */
 async function lockExposure(track) {
-  if (!track || !track.getCapabilities) return;
+  if (!track || !track.getCapabilities) return false;
   try {
     const cap = track.getCapabilities(), set = track.getSettings ? track.getSettings() : {};
-    if (cap.exposureMode && cap.exposureMode.includes('manual')) {
-      const c = { exposureMode: 'manual' };
-      if (set.exposureTime) c.exposureTime = set.exposureTime;
-      await track.applyConstraints({ advanced: [c] });
-    }
-    if (cap.whiteBalanceMode && cap.whiteBalanceMode.includes('manual')) await track.applyConstraints({ advanced: [{ whiteBalanceMode: 'manual' }] });
-  } catch (_) {}
+    // نثبّت فقط إذا عرفنا زمن التعريض الحالي، حتى لا يقفز لقيمة افتراضية مظلمة
+    if (!(cap.exposureMode && cap.exposureMode.includes('manual') && set.exposureTime)) return false;
+    await track.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: set.exposureTime }] });
+    return true;
+  } catch (_) { return false; }
 }
 /* مقياس الإضاءة: الشريط يقصر عند السجود، والخط الذهبي حدّ احتساب السجدة */
+function ready() {
+  if (!P) return;
+  P.darkSince = 0; P.lightSince = 0;
+  camStatus('ok', P.base < 18 ? 'الإضاءة ضعيفة — قد تقلّ الدقة' : 'جاهز');
+}
+async function unlockExposure(track) {
+  try { await track.applyConstraints({ advanced: [{ exposureMode: 'continuous', whiteBalanceMode: 'continuous' }] }); } catch (_) {}
+}
 function meter(y) {
   if (!P || !P.base) return;
   $('#pLvl').style.width = Math.min(100, (y / P.base) * 100) + '%';
@@ -593,20 +599,39 @@ function sample() {
   P.y = y;
   const now = performance.now();
 
-  // معايرة أول ١٫٥ ثانية: الإضاءة المرجعية وأنت واقف
-  if (P.base === null) {
-    P.calib.push(y);
-    if (now - P.t0 > 1500) {
-      const arr = P.calib.slice().sort((a, b) => a - b);
-      P.base = Math.max(arr[Math.floor(arr.length / 2)], 4);
-      camStatus('ok', P.base < 18 ? 'الإضاءة ضعيفة — قد تقلّ الدقة' : 'جاهز');
-      lockExposure(P.track);
+  // ١) تجاهل أول ثانية: الكاميرا تضبط إضاءتها عند التشغيل
+  // ٢) معايرة ١٫٥ ثانية: الإضاءة المرجعية وأنت واقف
+  // ٣) محاولة تثبيت التعريض ثم التحقق منه؛ إن غيّر الصورة كثيراً يُلغى
+  const med = (a) => { const s = a.slice().sort((p, q) => p - q); return s[Math.floor(s.length / 2)]; };
+  if (P.phase !== 'run') {
+    const t = now - P.t0;
+    if (t < 1000) return;
+    if (!P.phase) P.phase = 'calib';
+    if (P.phase === 'calib') {
+      P.calib.push(y);
+      if (t > 2500) {
+        P.base = Math.max(med(P.calib), 4);
+        P.phase = 'lock'; P.calib = [];
+        lockExposure(P.track).then((ok) => { if (P) { P.locked = ok; P.phase = ok ? 'settle' : 'run'; P.tl = performance.now(); if (!ok) ready(); } });
+      }
+      return;
     }
-    return;
+    if (P.phase === 'lock') return;
+    if (P.phase === 'settle') {
+      if (now - P.tl < 600) return;
+      P.calib.push(y);
+      if (now - P.tl > 1400) {
+        const m = med(P.calib);
+        if (m < P.base * 0.75 || m > P.base * 1.5) unlockExposure(P.track);   // التثبيت أفسد الصورة
+        else P.base = Math.max(m, 4);
+        P.phase = 'run'; ready();
+      }
+      return;
+    }
   }
   // كاميرا متوقفة: الإطار لا يتغيّر إطلاقاً
   if (y === P.lastY) {
-    if (++P.same === 25) { camStatus('bad', 'الكاميرا متوقفة — أنهِ وأعد البدء'); $('#pVideo').play().catch(() => {}); }
+    if (P.phase === 'run' && ++P.same === 25) { camStatus('bad', 'الكاميرا متوقفة — أنهِ وأعد البدء'); $('#pVideo').play().catch(() => {}); }
     if (P.same >= 25) return;
   } else { P.same = 0; P.lastY = y; }
   meter(y);

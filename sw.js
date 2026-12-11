@@ -1,5 +1,5 @@
 /* Service Worker — مسبحة المليون استغفار */
-const VERSION = 'msbaha-v4.7.0';
+const VERSION = 'msbaha-v4.7.1';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = 'msbaha-fonts';
 const ASSETS = [
