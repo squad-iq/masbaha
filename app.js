@@ -671,132 +671,37 @@ function loadZiyarat() {
 }
 const CHEV = '<svg class="zy-chev" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>';
 function renderZiyaratList() {
-  const today = new Date().getDay();
   $('#zyMasoom').innerHTML = MASOOM.map((m, i) => {
-    const sub = SHARED[m.k] ? `زيارة يوم ${DAYS[m.d]} · ${SHARED[m.k]}` : `زيارة يوم ${DAYS[m.d]}`;
     return `<button class="zy-item" data-k="${m.k}" data-i="${i}">
       <span class="zy-num">${fmt(i + 1)}</span>
-      <span class="zy-t"><b>${esc(m.n)} <small>${esc(m.h)}</small></b><small>${esc(sub)}</small></span>
-      ${zyCustom(m.k) ? '<span class="zy-edited">معدّلة</span>' : ''}${m.d === today ? '<span class="zy-today">اليوم</span>' : ''}${CHEV}</button>`;
+      <span class="zy-t"><b>${esc(m.n)}</b><small>${esc(m.h)}</small></span>${CHEV}</button>`;
   }).join('');
   $('#zyJamia').innerHTML = JAMIA.map((j) => `<button class="zy-item" data-k="${j.k}">
       <span class="zy-num">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2"/></svg></span>
-      <span class="zy-t"><b>${esc(j.n)}</b><small>${esc(j.h)}</small></span>${zyCustom(j.k) ? '<span class="zy-edited">معدّلة</span>' : ''}${CHEV}</button>`).join('');
-  const n = Object.keys(S.zyCustom || {}).length;
-  $('#zyFixes').hidden = !n;
-  const cnt = n === 1 ? 'زيارة واحدة' : n === 2 ? 'زيارتين' : `${fmt(n)} زيارات`;
-  $('#zyFixesTxt').textContent = n ? `استبدلتَ نص ${cnt} على هاتفك. أرسل التصحيحات ليُحدَّث التطبيق للجميع.` : '';
+      <span class="zy-t"><b>${esc(j.n)}</b><small>${esc(j.h)}</small></span>${CHEV}</button>`).join('');
 }
-const zyCustom = (k) => S.zyCustom && S.zyCustom[k];
 function zyFont() { const f = S.zyFont || 24; $('#rdBody').style.setProperty('--rd-size', f + 'px'); }
 function zyLine(t) {
   // الأقواس في مفاتيح الجنان «نسخة بدل» أو زيادة في بعض النسخ: تُعرض أصغر وأخفّ
   return esc(t).replace(/(\([^)]*\)|\[[^\]]*\])/g, '<span class="var">$1</span>');
 }
-let rdKey = null, rdIdx = null;
-async function openZiyarah(k, idx, reopen) {
+async function openZiyarah(k, idx) {
   let data;
   try { data = await loadZiyarat(); } catch (_) { toast('تعذّر تحميل الزيارات — تأكد من الاتصال مرة واحدة'); return; }
   const z = data.texts[k]; if (!z) return;
   const m = idx != null ? MASOOM[idx] : null;
   $('#rdTitle').textContent = m ? `زيارة ${m.n} ${m.h}` : z.t;
-  $('#rdSub').textContent = m && SHARED[k] ? `${z.s} · ${SHARED[k]}` : z.s;
-  rdKey = k; rdIdx = idx;
-  const cu = zyCustom(k);
-  const lines = cu ? cu.l : z.l;
-  $('#rdBody').innerHTML = lines.map((l) => (!cu && l.startsWith('#')) ? `<p class="note">${esc(l.slice(1))}</p>` : `<p>${zyLine(l)}</p>`).join('')
-    + `<p class="rd-end">${cu ? 'نص لصقتَه بنفسك — محفوظ على هاتفك' : 'المصدر: ' + esc(data.source)}</p>`;
-  $('#rdCustom').hidden = !cu;
+  $('#rdSub').textContent = z.s;
+  $('#rdBody').innerHTML = z.l.map((l) => l.startsWith('#') ? `<p class="note">${esc(l.slice(1))}</p>` : `<p>${zyLine(l)}</p>`).join('')
+    + `<p class="rd-end">المصدر: ${esc(data.source)}</p>`;
   zyFont();
-  if (!reopen) $('#rdBody').scrollTop = 0;
-  if (reopen) return;
+  $('#rdBody').scrollTop = 0;
   $('#reader').hidden = false;
   lockWake();
   pushLayer('reader', closeReader);
 }
 
-/* استبدال نص الزيارة باللصق */
-const ZY_SHARED_WITH = { tue: 'السجاد والباقر والصادق', wed: 'الكاظم والرضا والجواد والهادي' };
-function zyParse(t) {
-  return t.replace(/\r/g, '').split('\n').map((l) => l.replace(/[ \t\u00A0]+/g, ' ').trim()).filter(Boolean);
-}
-function edCount() {
-  const n = zyParse($('#edText').value).length;
-  $('#edCount').textContent = n ? `${fmt(n)} ${n === 1 ? 'فقرة' : n === 2 ? 'فقرتان' : 'فقرات'}` : '';
-  $('#edZyErr').hidden = true;
-}
-function openZyEditor() {
-  if (!rdKey) return;
-  $('#edZyName').textContent = $('#rdTitle').textContent;
-  const sh = ZY_SHARED_WITH[rdKey];
-  $('#edShared').hidden = !sh;
-  if (sh) $('#edShared').textContent = `هذه زيارة مشتركة، فسيظهر النص الجديد عند الأئمة: ${sh} عليهم السلام.`;
-  const cu = zyCustom(rdKey);
-  $('#edText').value = cu ? cu.l.join('\n') : '';
-  edCount();
-  $('#zyEditor').hidden = false;
-  pushLayer('zyedit', () => { $('#zyEditor').hidden = true; $('#edText').blur(); });
-}
-function bindZyEditor() {
-  $('#rdEdit').addEventListener('click', openZyEditor);
-  $('#edBack').addEventListener('click', () => popLayer('zyedit'));
-  $('#edText').addEventListener('input', edCount);
-  $('#edClear').addEventListener('click', () => { $('#edText').value = ''; edCount(); $('#edText').focus(); });
-  $('#edPaste').addEventListener('click', async () => {
-    try {
-      const t = await navigator.clipboard.readText();
-      if (!t || !t.trim()) { toast('الحافظة فارغة — انسخ نص الزيارة أولاً'); return; }
-      $('#edText').value = t; edCount(); vib(10);
-    } catch (_) {
-      toast('اضغط مطوّلاً داخل المربع واختر «لصق»');
-      $('#edText').focus();
-    }
-  });
-  $('#edZySave').addEventListener('click', () => {
-    const lines = zyParse($('#edText').value);
-    const err = (m) => { $('#edZyErr').textContent = m; $('#edZyErr').hidden = false; };
-    const joined = lines.join(' ');
-    if (!lines.length) return err('الصق نص الزيارة أولاً');
-    if (!/[\u0621-\u064A]/.test(joined) || joined.length < 40) return err('النص قصير جداً أو ليس عربياً');
-    if (joined.length > 120000) return err('النص طويل جداً');
-    if (!S.zyCustom) S.zyCustom = {};
-    S.zyCustom[rdKey] = { l: lines, at: Date.now() };
-    save(true);
-    popLayer('zyedit');
-    openZiyarah(rdKey, rdIdx, true);
-    renderZiyaratList();
-    toast('تم استبدال النص على هاتفك');
-  });
-  $('#rdRestore').addEventListener('click', async () => {
-    if (!(await confirmBox('استعادة النص الأصلي؟', 'سيُحذف النص الذي لصقته لهذه الزيارة ويعود نص مفاتيح الجنان.'))) return;
-    delete S.zyCustom[rdKey];
-    save(true);
-    openZiyarah(rdKey, rdIdx, true);
-    renderZiyaratList();
-    toast('عاد النص الأصلي');
-  });
-  $('#zyShareFixes').addEventListener('click', shareZyFixes);
-}
-async function shareZyFixes() {
-  const items = {};
-  for (const [k, v] of Object.entries(S.zyCustom || {})) {
-    const z = ZY && ZY.texts[k];
-    items[k] = { title: z ? z.t : k, lines: v.l, savedAt: new Date(v.at).toISOString() };
-  }
-  const body = JSON.stringify({ app: 'masbaha-ziyarat-fixes', format: 1, exportedAt: new Date().toISOString(), items }, null, 2);
-  const name = `masbaha-ziyarat-fixes-${dayKey()}.json`;
-  const file = new File([body], name, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'تصحيحات الزيارات — مسبحة المليون' }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
-  const a = document.createElement('a'); a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-  toast('حُفظ ملف التصحيحات — أرسله لي');
-}
 function closeReader() {
   $('#reader').hidden = true;
   if (wakeLock && $('#focus').hidden && !P) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1226,7 +1131,7 @@ function registerSW() {
   setupRing();
   await load();
   render();
-  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra(); bindRakat(); bindZiyarat(); bindZyEditor();
+  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra(); bindRakat(); bindZiyarat();
   setTab(curTab(), true);
   $('#btnInstall').addEventListener('click', doInstall);
   $('#celOk').addEventListener('click', () => popLayer('cel'));

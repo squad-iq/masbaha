@@ -158,17 +158,9 @@
   <main class="content" id="viewZiyarat" hidden>
     <div class="zy-scroll" id="zyScroll">
       <h2 class="zy-h">زيارات المعصومين الأربعة عشر</h2>
-      <p class="zy-src">من زيارات أيام الأسبوع في مفاتيح الجنان</p>
       <div class="zy-list" id="zyMasoom"></div>
       <h2 class="zy-h">الزيارات الجامعة</h2>
       <div class="zy-list" id="zyJamia"></div>
-      <div class="zy-fixes" id="zyFixes" hidden>
-        <p id="zyFixesTxt"></p>
-        <button class="pill primary wide" id="zyShareFixes">
-          <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
-          مشاركة التصحيحات
-        </button>
-      </div>
     </div>
   </main>
 
@@ -197,38 +189,14 @@
   <header class="rd-bar">
     <button class="icon-btn" id="rdBack" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
     <div class="rd-titles"><b id="rdTitle"></b><small id="rdSub"></small></div>
-    <button class="icon-btn" id="rdEdit" aria-label="استبدال النص"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
     <div class="rd-font">
       <button class="icon-btn" id="rdMinus" aria-label="تصغير الخط"><span class="af">ع</span><small>−</small></button>
       <button class="icon-btn" id="rdPlus" aria-label="تكبير الخط"><span class="af big">ع</span><small>+</small></button>
     </div>
   </header>
-  <div class="rd-custom" id="rdCustom" hidden>
-    <span>نص مستبدَل على هاتفك</span>
-    <button id="rdRestore">استعادة الأصل</button>
-  </div>
   <article class="rd-body" id="rdBody" dir="rtl"></article>
 </div>
 
-<!-- استبدال نص الزيارة -->
-<div class="zy-editor" id="zyEditor" hidden>
-  <header class="rd-bar">
-    <button class="icon-btn" id="edBack" aria-label="إلغاء"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-    <div class="rd-titles"><b>استبدال نص الزيارة</b><small id="edZyName"></small></div>
-  </header>
-  <div class="ed-body">
-    <p class="ed-help">انسخ نص الزيارة من مصدر تثق به، ثم اضغط «لصق». كل سطر يصبح فقرة. سيُعرض النص كما لصقته تماماً.</p>
-    <p class="ed-warn" id="edShared" hidden></p>
-    <div class="ed-tools">
-      <button class="btn" id="edPaste"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>لصق</button>
-      <button class="btn" id="edClear"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>مسح</button>
-    </div>
-    <textarea id="edText" dir="rtl" placeholder="الصق نص الزيارة هنا…" spellcheck="false"></textarea>
-    <p class="ed-count" id="edCount"></p>
-    <p class="err" id="edZyErr" hidden></p>
-    <button class="pill primary wide" id="edZySave">حفظ واستبدال</button>
-  </div>
-</div>
 
 <!-- وضع الصلاة -->
 <div class="prayer" id="prayer" hidden>
