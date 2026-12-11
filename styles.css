@@ -157,6 +157,23 @@ svg{display:block}
 .rd-body .var{color:var(--mut);font-size:.8em}
 .rd-end{font-family:var(--ui);text-align:center;font-size:13px;color:var(--mut);margin-top:2em;padding-top:1em;border-top:1px solid var(--ln)}
 
+/* استبدال النص */
+.rd-custom{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--acc);color:var(--acc-ink);font-size:13.5px;font-weight:700}
+.rd-custom button{font-size:13.5px;font-weight:800;text-decoration:underline;color:var(--acc-ink);padding:6px 2px}
+.zy-editor{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;background:var(--bg);animation:fade .2s}
+.ed-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px calc(var(--safe-b) + 14px)}
+.ed-help{margin:0;font-size:14px;line-height:1.7;color:var(--mut)}
+.ed-warn{margin:0;font-size:13.5px;line-height:1.6;padding:8px 12px;border-radius:12px;background:var(--acc2);color:var(--acc)}
+.ed-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#edText{flex:1;min-height:120px;resize:none;border-radius:16px;border:1px solid var(--ln);background:var(--card);color:var(--ink);
+  padding:12px 14px;font-family:var(--quran);font-size:20px;line-height:1.9;outline:none;-webkit-user-select:text;user-select:text}
+#edText:focus{border-color:var(--acc)}
+#edText::placeholder{color:var(--mut);font-family:var(--ui);font-size:15px}
+.ed-count{margin:0;font-size:13px;color:var(--mut);text-align:center}
+.zy-fixes{margin:4px 0 14px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--acc)}
+.zy-fixes p{margin:0 2px 10px;font-size:14px;line-height:1.6}
+.zy-item .zy-edited{flex:none;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc)}
+
 /* بطاقة المليون */
 .card{background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:14px 16px 12px;
   box-shadow:0 8px 22px rgba(20,50,52,.18)}
