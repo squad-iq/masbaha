@@ -95,6 +95,11 @@ svg{display:block}
 .p-cam i{width:10px;height:10px;border-radius:50%;background:#3b5552;transition:background .15s}
 .p-cam.ok i{background:#5fa58f}
 .p-cam.dark i{background:#e9d6a8;box-shadow:0 0 10px #e9d6a8}
+.p-cam.bad i{background:#c46b5b}
+.p-vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+.p-meter{position:relative;height:4px;margin:10px 0 0;border-radius:99px;background:#1c302f;overflow:hidden}
+.p-meter i{position:absolute;inset:0 0 0 auto;width:0;background:#3f6e66;border-radius:99px;transition:width .12s linear}
+.p-meter b{position:absolute;top:-2px;bottom:-2px;width:2px;background:#d9c79c;opacity:.7}
 .p-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .p-label{font-size:20px;color:#7f9995}
 .p-num{font-size:min(46vw,34dvh);font-weight:800;line-height:1.05;color:#d9c79c;font-variant-numeric:tabular-nums}

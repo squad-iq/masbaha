@@ -205,6 +205,7 @@
     <span class="p-name" id="pName"></span>
     <span class="p-cam" id="pCam"><i></i><em id="pCamTxt">جارٍ تشغيل الكاميرا…</em></span>
   </div>
+  <div class="p-meter" id="pMeter" aria-hidden="true"><i id="pLvl"></i><b id="pThr"></b></div>
   <div class="p-center">
     <div class="p-label" id="pLabel">الركعة</div>
     <div class="p-num" id="pNum">١</div>
@@ -228,7 +229,7 @@
     <button class="p-end" id="pEnd">إنهاء</button>
     <button class="p-fix" id="pPlus" aria-label="إضافة سجدة">+</button>
   </div>
-  <video id="pVideo" playsinline muted hidden></video>
+  <video id="pVideo" class="p-vid" playsinline muted autoplay></video>
   <canvas id="pCanvas" width="32" height="24" hidden></canvas>
 </div>
 

@@ -535,6 +535,7 @@ async function startPrayer() {
   try {
     P.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 15 } }, audio: false });
     const v = $('#pVideo'); v.srcObject = P.stream; await v.play();
+    P.track = P.stream.getVideoTracks()[0];
     camStatus('ok', 'المعايرة… ابقَ واقفاً');
     P.timer = setInterval(sample, 120);
   } catch (e) {
@@ -554,6 +555,25 @@ function stopPrayer() {
   const v = $('#pVideo'); v.srcObject = null;
   $('#prayer').hidden = true;
   if (wakeLock && $('#focus').hidden) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+/* تثبيت التعريض: الكاميرا تعوّض الإظلام تلقائياً فيضعف الفرق عند السجود (خصوصاً في ضوء النهار) */
+async function lockExposure(track) {
+  if (!track || !track.getCapabilities) return;
+  try {
+    const cap = track.getCapabilities(), set = track.getSettings ? track.getSettings() : {};
+    if (cap.exposureMode && cap.exposureMode.includes('manual')) {
+      const c = { exposureMode: 'manual' };
+      if (set.exposureTime) c.exposureTime = set.exposureTime;
+      await track.applyConstraints({ advanced: [c] });
+    }
+    if (cap.whiteBalanceMode && cap.whiteBalanceMode.includes('manual')) await track.applyConstraints({ advanced: [{ whiteBalanceMode: 'manual' }] });
+  } catch (_) {}
+}
+/* مقياس الإضاءة: الشريط يقصر عند السجود، والخط الذهبي حدّ احتساب السجدة */
+function meter(y) {
+  if (!P || !P.base) return;
+  $('#pLvl').style.width = Math.min(100, (y / P.base) * 100) + '%';
+  $('#pThr').style.right = (P.ratio * 100) + '%';
 }
 function camStatus(cls, txt) {
   const c = $('#pCam'); c.className = 'p-cam ' + cls; $('#pCamTxt').textContent = txt;
@@ -580,9 +600,16 @@ function sample() {
       const arr = P.calib.slice().sort((a, b) => a - b);
       P.base = Math.max(arr[Math.floor(arr.length / 2)], 4);
       camStatus('ok', P.base < 18 ? 'الإضاءة ضعيفة — قد تقلّ الدقة' : 'جاهز');
+      lockExposure(P.track);
     }
     return;
   }
+  // كاميرا متوقفة: الإطار لا يتغيّر إطلاقاً
+  if (y === P.lastY) {
+    if (++P.same === 25) { camStatus('bad', 'الكاميرا متوقفة — أنهِ وأعد البدء'); $('#pVideo').play().catch(() => {}); }
+    if (P.same >= 25) return;
+  } else { P.same = 0; P.lastY = y; }
+  meter(y);
   const darkT = P.base * P.ratio;
   const lightT = P.base * Math.min(0.92, P.ratio + 0.18);
 
@@ -591,7 +618,7 @@ function sample() {
     if (y > lightT) P.base = P.base * 0.97 + y * 0.03;
     if (y < darkT) {
       if (!P.darkSince) P.darkSince = now;
-      if (now - P.darkSince > 600 && now - P.lastStart > 1200) {
+      if (now - P.darkSince > 230 && now - P.lastStart > 1200) {
         P.inSujood = true; P.lastStart = now; P.lightSince = 0;
         P.s = Math.min(P.n * 2, P.s + 1);
         renderPrayer();
