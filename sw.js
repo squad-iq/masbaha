@@ -1,5 +1,5 @@
 /* Service Worker — مسبحة المليون استغفار */
-const VERSION = 'msbaha-v3.3.0';
+const VERSION = 'msbaha-v4.0.0';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = 'msbaha-fonts';
 const ASSETS = [
@@ -13,6 +13,7 @@ const ASSETS = [
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
   './icons/badge-96.png',
+  './data/ziyarat.json',
 ];
 
 self.addEventListener('install', (e) => {

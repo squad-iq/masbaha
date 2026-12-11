@@ -637,16 +637,100 @@ function renderPrayer() {
   }
 }
 
+/* ---------- الزيارات (من مفاتيح الجنان) ---------- */
+const MASOOM = [
+  { n: 'النبي محمد', h: 'صلى الله عليه وآله', k: 'sat', d: 6 },
+  { n: 'الإمام علي أمير المؤمنين', h: 'عليه السلام', k: 'sun_ali', d: 0 },
+  { n: 'السيدة فاطمة الزهراء', h: 'عليها السلام', k: 'sun_zahra', d: 0 },
+  { n: 'الإمام الحسن المجتبى', h: 'عليه السلام', k: 'mon_hasan', d: 1 },
+  { n: 'الإمام الحسين الشهيد', h: 'عليه السلام', k: 'mon_husain', d: 1 },
+  { n: 'الإمام علي زين العابدين', h: 'عليه السلام', k: 'tue', d: 2 },
+  { n: 'الإمام محمد الباقر', h: 'عليه السلام', k: 'tue', d: 2 },
+  { n: 'الإمام جعفر الصادق', h: 'عليه السلام', k: 'tue', d: 2 },
+  { n: 'الإمام موسى الكاظم', h: 'عليه السلام', k: 'wed', d: 3 },
+  { n: 'الإمام علي الرضا', h: 'عليه السلام', k: 'wed', d: 3 },
+  { n: 'الإمام محمد الجواد', h: 'عليه السلام', k: 'wed', d: 3 },
+  { n: 'الإمام علي الهادي', h: 'عليه السلام', k: 'wed', d: 3 },
+  { n: 'الإمام الحسن العسكري', h: 'عليه السلام', k: 'thu', d: 4 },
+  { n: 'الإمام الحجة المهدي', h: 'عجّل الله فرجه', k: 'fri', d: 5 },
+];
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const SHARED = { tue: 'مشتركة مع السجاد والباقر والصادق', wed: 'مشتركة مع الكاظم والرضا والجواد والهادي' };
+const JAMIA = [
+  { k: 'ashura', n: 'زيارة عاشوراء', h: 'زيارة الإمام الحسين عليه السلام' },
+  { k: 'amin', n: 'زيارة أمين الله', h: 'لأمير المؤمنين وسائر الأئمة عليهم السلام' },
+  { k: 'jamia', n: 'الزيارة الجامعة الكبيرة', h: 'لجميع الأئمة عليهم السلام' },
+  { k: 'yasin', n: 'زيارة آل ياسين', h: 'للإمام المهدي عجّل الله فرجه' },
+];
+let ZY = null, zyLoading = null;
+function loadZiyarat() {
+  if (ZY) return Promise.resolve(ZY);
+  if (!zyLoading) zyLoading = fetch('data/ziyarat.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((j) => (ZY = j)).catch((e) => { zyLoading = null; throw e; });
+  return zyLoading;
+}
+const CHEV = '<svg class="zy-chev" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>';
+function renderZiyaratList() {
+  const today = new Date().getDay();
+  $('#zyMasoom').innerHTML = MASOOM.map((m, i) => {
+    const sub = SHARED[m.k] ? `زيارة يوم ${DAYS[m.d]} · ${SHARED[m.k]}` : `زيارة يوم ${DAYS[m.d]}`;
+    return `<button class="zy-item" data-k="${m.k}" data-i="${i}">
+      <span class="zy-num">${fmt(i + 1)}</span>
+      <span class="zy-t"><b>${esc(m.n)} <small>${esc(m.h)}</small></b><small>${esc(sub)}</small></span>
+      ${m.d === today ? '<span class="zy-today">اليوم</span>' : ''}${CHEV}</button>`;
+  }).join('');
+  $('#zyJamia').innerHTML = JAMIA.map((j) => `<button class="zy-item" data-k="${j.k}">
+      <span class="zy-num">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2"/></svg></span>
+      <span class="zy-t"><b>${esc(j.n)}</b><small>${esc(j.h)}</small></span>${CHEV}</button>`).join('');
+}
+function zyFont() { const f = S.zyFont || 24; $('#rdBody').style.setProperty('--rd-size', f + 'px'); }
+function zyLine(t) {
+  // الأقواس في مفاتيح الجنان «نسخة بدل» أو زيادة في بعض النسخ: تُعرض أصغر وأخفّ
+  return esc(t).replace(/(\([^)]*\)|\[[^\]]*\])/g, '<span class="var">$1</span>');
+}
+async function openZiyarah(k, idx) {
+  let data;
+  try { data = await loadZiyarat(); } catch (_) { toast('تعذّر تحميل الزيارات — تأكد من الاتصال مرة واحدة'); return; }
+  const z = data.texts[k]; if (!z) return;
+  const m = idx != null ? MASOOM[idx] : null;
+  $('#rdTitle').textContent = m ? `زيارة ${m.n} ${m.h}` : z.t;
+  $('#rdSub').textContent = m && SHARED[k] ? `${z.s} · ${SHARED[k]}` : z.s;
+  $('#rdBody').innerHTML = z.l.map((l) => l.startsWith('#') ? `<p class="note">${esc(l.slice(1))}</p>` : `<p>${zyLine(l)}</p>`).join('')
+    + `<p class="rd-end">المصدر: ${esc(data.source)}</p>`;
+  zyFont();
+  $('#rdBody').scrollTop = 0;
+  $('#reader').hidden = false;
+  lockWake();
+  pushLayer('reader', closeReader);
+}
+function closeReader() {
+  $('#reader').hidden = true;
+  if (wakeLock && $('#focus').hidden && !P) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+function bindZiyarat() {
+  const onPick = (e) => { const b = e.target.closest('.zy-item'); if (b) openZiyarah(b.dataset.k, b.dataset.i != null ? +b.dataset.i : null); };
+  $('#zyMasoom').addEventListener('click', onPick);
+  $('#zyJamia').addEventListener('click', onPick);
+  $('#rdBack').addEventListener('click', () => popLayer('reader'));
+  const step = (d) => { S.zyFont = Math.max(18, Math.min(38, (S.zyFont || 24) + d)); zyFont(); save(); vib(8); };
+  $('#rdMinus').addEventListener('click', () => step(-2));
+  $('#rdPlus').addEventListener('click', () => step(2));
+}
+
 /* ---------- التبويب ---------- */
-const curTab = () => (['zahra', 'rakat'].includes(S.tab) ? S.tab : 'main');
+const curTab = () => (['zahra', 'rakat', 'ziyarat'].includes(S.tab) ? S.tab : 'main');
 function setTab(t, silent) {
   S.tab = t;
-  $$('.tab').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $$('.nav-btn').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   $('#viewMain').hidden = t !== 'main';
   $('#viewZahra').hidden = t !== 'zahra';
   $('#viewRakat').hidden = t !== 'rakat';
+  $('#viewZiyarat').hidden = t !== 'ziyarat';
   $('#btnFocus').hidden = t !== 'main';
-  if (t === 'zahra') renderZ(); else if (t === 'rakat') renderRakatPage(); else render();
+  if (t === 'zahra') renderZ(); else if (t === 'rakat') renderRakatPage();
+  else if (t === 'ziyarat') { renderZiyaratList(); loadZiyarat().catch(() => {}); }
+  else render();
   if (!silent) { vib(8); save(); }
 }
 
@@ -723,7 +807,7 @@ function bindZahra() {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, up));
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
   btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); zCount(); } });
-  $$('.tab').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab !== curTab()) setTab(b.dataset.tab); }));
+  $$('.nav-btn').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab !== curTab()) setTab(b.dataset.tab); }));
 }
 
 function bindTasbih() {
@@ -1049,7 +1133,7 @@ function registerSW() {
   setupRing();
   await load();
   render();
-  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra(); bindRakat();
+  bindTasbih(); bindFocus(); bindSettings(); bindAdd(); bindDhikrs(); bindZahra(); bindRakat(); bindZiyarat();
   setTab(curTab(), true);
   $('#btnInstall').addEventListener('click', doInstall);
   $('#celOk').addEventListener('click', () => popLayer('cel'));
